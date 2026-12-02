@@ -1,0 +1,163 @@
+groups:
+  - name: nas-backup
+    rules:
+      - record: nas:successful_scrape_timestamp_seconds
+        expr: |
+          (timestamp(up{job="nas-01-node",instance="192.168.188.11:9100"}) >= time() - 60)
+          and on (job, instance)
+          (up{job="nas-01-node",instance="192.168.188.11:9100"} == 1)
+
+      # Match the collection time to the latest successful scrape. The event
+      # timestamps stored in the gauge values are validated separately.
+      - record: nas:textfile_collector_status
+        expr: |
+          (
+            (node_textfile_scrape_error{job="nas-01-node"} == 0)
+            or (node_textfile_scrape_error{job="nas-01-node"} == 1)
+          )
+          and (
+            timestamp(node_textfile_scrape_error{job="nas-01-node"})
+            == on (job, instance) group_left
+            nas:successful_scrape_timestamp_seconds{job="nas-01-node"}
+          )
+
+      - record: nas:backup_metrics_file_age_seconds
+        expr: |
+          (
+            time() - (
+              (node_textfile_mtime_seconds{job="nas-01-node",file="/var/lib/homelab-metrics/restic-nas-data.prom"} > 0)
+              <= time()
+            )
+          )
+          and (
+            timestamp(node_textfile_mtime_seconds{job="nas-01-node",file="/var/lib/homelab-metrics/restic-nas-data.prom"})
+            == on (job, instance) group_left
+            nas:successful_scrape_timestamp_seconds{job="nas-01-node"}
+          )
+
+      - record: nas:last_backup_age_seconds
+        expr: |
+          (
+            time() - ((homelab_backup_last_success_timestamp_seconds{job="nas-01-node"} > 0) <= time())
+          )
+          and (
+            timestamp(homelab_backup_last_success_timestamp_seconds{job="nas-01-node"})
+            == on (job, instance) group_left
+            nas:successful_scrape_timestamp_seconds{job="nas-01-node"}
+          )
+
+      - record: nas:last_integrity_check_age_seconds
+        expr: |
+          (
+            time() - ((homelab_backup_last_check_success_timestamp_seconds{job="nas-01-node"} > 0) <= time())
+          )
+          and (
+            timestamp(homelab_backup_last_check_success_timestamp_seconds{job="nas-01-node"})
+            == on (job, instance) group_left
+            nas:successful_scrape_timestamp_seconds{job="nas-01-node"}
+          )
+
+      - alert: NASUnavailable
+        expr: |
+          absent(nas:successful_scrape_timestamp_seconds{job="nas-01-node",instance="192.168.188.11:9100"})
+        for: 2m
+        labels:
+          severity: critical
+          host: nas-01
+          service: nas-backup
+        annotations:
+          summary: NAS exporter unavailable on nas-01
+          description: >-
+            Prometheus has had no successful scrape sample at most 60 seconds old for
+            {{ $labels.instance }} for at least 2 minutes. Check the target and its latest scrape error.
+
+      - alert: NASBackupOverdue
+        expr: |
+          (nas:last_backup_age_seconds{job="nas-01-node"} >= 86400)
+          and on (job, instance) (nas:backup_metrics_file_age_seconds{job="nas-01-node"} < 180)
+          and on (job, instance) (nas:textfile_collector_status{job="nas-01-node"} == 0)
+        for: 5m
+        labels:
+          severity: warning
+          host: nas-01
+          service: nas-backup
+        annotations:
+          summary: NAS backup is overdue on nas-01
+          description: >-
+            The last recorded successful Restic backup for {{ $labels.instance }} has been at least
+            24 hours old for 5 minutes. The backup has exceeded its recovery point objective.
+
+      - alert: NASIntegrityCheckOverdue
+        expr: |
+          (nas:last_integrity_check_age_seconds{job="nas-01-node"} >= 604800)
+          and on (job, instance) (nas:backup_metrics_file_age_seconds{job="nas-01-node"} < 180)
+          and on (job, instance) (nas:textfile_collector_status{job="nas-01-node"} == 0)
+        for: 5m
+        labels:
+          severity: warning
+          host: nas-01
+          service: nas-backup
+        annotations:
+          summary: NAS integrity check is overdue on nas-01
+          description: >-
+            The last recorded successful Restic integrity check for {{ $labels.instance }} has been
+            at least 7 days old for 5 minutes.
+
+      - alert: NASBackupMetricsStale
+        expr: |
+          nas:backup_metrics_file_age_seconds{job="nas-01-node"} >= 180
+        for: 1m
+        labels:
+          severity: warning
+          host: nas-01
+          service: nas-backup
+        annotations:
+          summary: NAS backup metrics file is stale on nas-01
+          description: >-
+            The reported modification time of {{ $labels.file }} on {{ $labels.instance }} has been
+            at least 180 seconds old for 1 minute. Check the metrics publisher.
+
+      - alert: NASTextfileCollectorError
+        expr: |
+          nas:textfile_collector_status{job="nas-01-node"} == 1
+        for: 1m
+        labels:
+          severity: warning
+          host: nas-01
+          service: nas-backup
+        annotations:
+          summary: NAS textfile collector reports an error on nas-01
+          description: >-
+            Node Exporter on {{ $labels.instance }} has reported a textfile collector error for
+            1 minute. The status covers all files handled by that collector.
+
+      # The collector error and stale file rules cover those specific cases.
+      # Use the scrape labels for a stable alert identity as failing fields change.
+      - alert: NASBackupMetricsMissing
+        expr: |
+          nas:successful_scrape_timestamp_seconds{job="nas-01-node"}
+          unless on (job, instance) (
+            (nas:textfile_collector_status{job="nas-01-node"} == 1)
+            or on (job, instance) (
+              (nas:textfile_collector_status{job="nas-01-node"} == 0)
+              and on (job, instance) (
+                (nas:backup_metrics_file_age_seconds{job="nas-01-node"} >= 180)
+                or on (job, instance) (
+                  (nas:backup_metrics_file_age_seconds{job="nas-01-node"} < 180)
+                  and on (job, instance) nas:last_backup_age_seconds{job="nas-01-node"}
+                  and on (job, instance) nas:last_integrity_check_age_seconds{job="nas-01-node"}
+                )
+              )
+            )
+          )
+        for: 2m
+        labels:
+          severity: warning
+          host: nas-01
+          service: nas-backup
+        annotations:
+          summary: Required NAS backup telemetry is missing or invalid on nas-01
+          description: >-
+            For 2 minutes, successful scrapes of {{ $labels.instance }} have lacked a valid collector
+            status, or a clean collector has lacked a valid backup file mtime or a required timestamp
+            from a fresh file. Check the raw metrics on the NAS target.

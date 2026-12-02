@@ -138,13 +138,17 @@ jobs:
       - name: Validate monitoring Compose configuration
         run: docker compose --profile monitoring config
 
-      - name: Validate Prometheus configuration
+      - name: Validate Prometheus configuration and rules
         run: |
-          docker run --rm \
-            --entrypoint /bin/promtool \
-            -v "$PWD/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
-            prom/prometheus:v3.13.1 \
-            check config /etc/prometheus/prometheus.yml
+          promtool_docker() {
+            docker run --rm --network none \
+              --entrypoint /bin/promtool \
+              --mount "type=bind,src=$PWD/monitoring/prometheus,dst=/etc/prometheus,readonly" \
+              prom/prometheus:v3.13.1 "$@"
+          }
+          promtool_docker check config /etc/prometheus/prometheus.yml
+          promtool_docker check rules /etc/prometheus/rules/nas-backup.yml
+          promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
 
       - name: Validate containerized application
         run: bash scripts/validate-containers.sh

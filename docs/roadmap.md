@@ -401,7 +401,7 @@ The existing `/health` endpoint remains responsible for simple service health ch
 - Elasticsearch
 - OpenTelemetry
 - Distributed tracing
-- Alertmanager or automated alert delivery
+- Alertmanager, automated alert delivery, and centralized notification management
 - Long-term remote metrics storage
 - High-availability monitoring
 - Deep PostgreSQL monitoring or postgres_exporter
@@ -452,15 +452,15 @@ Phase 6 was completed with:
 - Host CPU, memory, load, disk usage, and uptime visualization
 - Container CPU, memory, and network visualization
 - FastAPI request rate, status, latency, and process-memory visualization
-- Seven-day Prometheus retention with a 1 GiB storage limit
+- Prometheus time retention of `7d` and size retention of `1GB`
 - Persistent Prometheus and Grafana Docker volumes
 - Monitoring services isolated from unnecessary LAN exposure
-- Automatic Prometheus configuration reload during deployment
+- Prometheus configuration loaded through the existing deployment restart and readiness check
 - Monitoring-aware CI validation
 - Automatic deployment of the monitoring stack to the Raspberry Pi
 - Verified Prometheus and Grafana persistence across container recreation
-- Verified recovery of the complete monitoring stack after a Raspberry Pi reboot
-- Verified all Prometheus scrape targets recover successfully after reboot
+- Verified recovery of the original cato monitoring stack after a Raspberry Pi reboot
+- Verified that the four original cato scrape targets returned `up = 1` after reboot
 
 A point-in-time Raspberry Pi resource measurement showed approximately 348 MiB of memory used by the monitoring services:
 
@@ -475,7 +475,21 @@ The monitoring stack provides historical visibility into the host, containers, a
 
 Prometheus, node_exporter, and cAdvisor remain unavailable directly from the trusted LAN. Grafana is the primary monitoring interface exposed to LAN clients.
 
-The complete monitoring stack and Grafana dashboard were verified to recover automatically after a Raspberry Pi reboot without manual intervention.
+The original cato monitoring services and `Homelab Overview` dashboard recovered after that reboot without manual intervention.
+
+### NAS Monitoring Follow-up
+
+The NAS monitoring integration and native Prometheus alert evaluation are implemented and independently validated locally. This follow-up adds the `nas-01-node` scrape job, the provisioned `nas-01 Overview` dashboard, and a `nas-backup` rule group with five recording rules and six alerts. Compose mounts the rule directory read-only, and the existing deployment restart loads the rules. The container-validation job includes the permanent synthetic rule tests.
+
+The [Monitoring Architecture](architecture.md#monitoring-architecture) and [Monitoring Validation](architecture.md#monitoring-validation) sections describe the integration and its local validation evidence. Automated notifications and centralized notification management remain future work.
+
+#### Production Acceptance
+
+- [ ] Pass the GitHub Actions validation for the NAS integration.
+- [ ] Deploy through the existing CI/CD workflow.
+- [ ] Verify the live NAS scrape, recording metrics, and alert rule evaluation on cato.
+- [ ] Verify healthy values and filesystem display names in `nas-01 Overview`.
+- [ ] Verify that `Homelab Overview` and `vm-docker-01 Overview` continue to work after deployment.
 
 ## Phase 7: Frontend Application UI - **Completed**
 

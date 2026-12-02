@@ -2,7 +2,7 @@
 
 ## Current Scope
 
-The current system is a containerized internship application tracker deployed as a persistent service on an ARM64 Raspberry Pi with an integrated monitoring stack for host, container, and application observability.
+The current system is a containerized internship application tracker deployed as a persistent service on the ARM64 Raspberry Pi `cato`. Its monitoring stack covers host, container, and application metrics and includes an integration for NAS system and backup telemetry.
 
 The browser-facing application is a React and TypeScript frontend served by Nginx. Frontend API requests are reverse proxied to the FastAPI backend through the internal Docker Compose network. Application data is stored persistently in PostgreSQL and remains available when the application and database containers are restarted or recreated.
 
@@ -43,9 +43,10 @@ The current architecture includes:
 - Persistent Prometheus and Grafana storage
 - Version-controlled Prometheus and Grafana configuration
 - File-provisioned Grafana dashboards
+- Native Prometheus recording and alerting rules for NAS monitoring
 - Monitoring deployment through the existing Docker Compose and CI/CD workflow
 
-Centralized logging, distributed tracing, application authentication, automated backups, and Kubernetes are not part of the current architecture.
+Centralized logging, distributed tracing, application authentication, and Kubernetes are outside the current platform architecture. NAS backup execution and recovery are managed separately in the infrastructure repository.
 
 ## Components
 
@@ -362,12 +363,14 @@ A separate `postgres_test` service is available through the `test` Compose profi
 
 An optional `monitoring` Compose profile adds four long-running monitoring services:
 
-- `prometheus` - metrics collection and local time-series storage
+- `prometheus` - metrics collection, local time-series storage, and rule evaluation
 - `node_exporter` - Raspberry Pi host metrics
 - `cadvisor` - Docker container resource metrics
 - `grafana` - dashboards and visualization
 
 On the Raspberry Pi, `COMPOSE_PROFILES=monitoring` is configured in the deployment-specific `.env`, so the existing deployment workflow automatically includes the monitoring services.
+
+The Docker VM and NAS exporters are external scrape targets. Their services are managed outside this Compose project.
 
 The normal startup sequence is:
 
@@ -594,6 +597,8 @@ postgres_test
 
 Services are grouped onto explicit Docker networks according to their runtime roles. This reduces unnecessary cross-domain connectivity, including direct frontend access to PostgreSQL and Prometheus.
 
+Prometheus on cato reaches the restricted NAS exporter at `192.168.188.11:9100` over the LAN as a scrape client. The NAS exporter is outside the cato Compose monitoring network. The NAS-side access policy is maintained in [homelab-infrastructure](https://github.com/alessandro-arg/homelab-infrastructure).
+
 The Raspberry Pi host uses UFW with:
 
 - Deny-by-default incoming traffic
@@ -706,11 +711,13 @@ The validation pipeline contains four independent jobs:
 - Fast Python tests
 - PostgreSQL integration testing
 - Frontend validation
-- Docker Compose and container smoke validation
+- Docker Compose, Prometheus, and container smoke validation
 
 Frontend validation installs the frontend dependencies, runs Oxlint, and verifies that the production Vite build succeeds.
 
-Container validation builds and starts the application stack and verifies the backend, frontend, database migration, health checks, and frontend reverse-proxy path.
+Container validation checks Compose with and without the monitoring profile, checks deployment script syntax, and runs `promtool check config`, `promtool check rules`, and `promtool test rules`. The Ubuntu runner mounts the complete Prometheus configuration directory read-only into `prom/prometheus:v3.13.1` with networking disabled. This makes the config, rule file, and test fixture available together. The rule tests use synthetic samples and require no private NAS access.
+
+The same job runs the application stack smoke test to verify the backend, frontend, migration, health checks, and reverse-proxy path. The [local validation commands](../README.md#monitoring-validation) cover Compose and Prometheus checks, including the disposable SELinux mount used on Fedora.
 
 Pull requests never receive deployment access.
 
@@ -725,7 +732,7 @@ GitHub main
     v
 GitHub Actions
     |
-    | validation succeeds
+    | validation succeeds (including Compose and Prometheus checks)
     v
 Ephemeral Tailscale node
     |
@@ -748,7 +755,7 @@ Docker Compose
     |
     +--> Frontend / Nginx
     |
-    +--> Monitoring services
+    +--> Monitoring services (restart running Prometheus and check readiness)
 ```
 
 The GitHub-hosted deployment runner authenticates to Tailscale using OpenID Connect workload identity rather than requiring a persistent self-hosted GitHub runner on the Raspberry Pi.
@@ -761,6 +768,7 @@ The deployment script refuses to continue when:
 - the checkout contains local changes
 - `origin/main` does not match the GitHub commit being deployed
 - the Git history cannot be fast-forwarded
+- Prometheus is running after Compose starts the services and fails the restart or readiness check
 - Alembic migration fails
 - the backend does not become healthy
 - backend API validation fails
@@ -776,25 +784,29 @@ The PostgreSQL named volume is not removed during automated deployment, so appli
 
 ### Monitoring Architecture
 
-The Raspberry Pi deployment includes a lightweight Prometheus-based monitoring stack.
+The Raspberry Pi `cato` runs the central monitoring stack with Prometheus v3.13.1 and Grafana 13.1.1. The NAS integration collects system and backup telemetry from Node Exporter v1.9.0 on `nas-01`.
 
 The metrics flow is:
 
 ```text
-FastAPI /metrics ──────┐
-node_exporter ─────────┤
-cAdvisor ──────────────┼──> Prometheus ───> Grafana ───> LAN Client
-Prometheus ────────────┘
+nas-01: publisher -> textfile -> Node Exporter ───────────┐
+vm-docker-01: Node Exporter and cAdvisor ─────────────────┤
+cato: FastAPI, node_exporter, cAdvisor, self-scrape ──────┴──> Prometheus on cato
+                                                                   ├──> Native rule evaluation
+                                                                   └──> Grafana on cato ───> LAN client
 ```
 
-Prometheus collects four scrape targets:
+Four monitoring services run in cato's Compose project. Prometheus has seven configured scrape targets across cato, the Docker VM, and the NAS.
 
-```text
-backend:8000
-prometheus:9090
-node_exporter:9100
-cadvisor:8080
-```
+| Host         | Scrape job              | Endpoint              |
+| ------------ | ----------------------- | --------------------- |
+| cato         | `backend`               | `backend:8000`        |
+| cato         | `prometheus`            | `prometheus:9090`     |
+| cato         | `node`                  | `node_exporter:9100`  |
+| cato         | `cadvisor`              | `cadvisor:8080`       |
+| vm-docker-01 | `vm-docker-01-node`     | `192.168.188.21:9100` |
+| vm-docker-01 | `vm-docker-01-cadvisor` | `192.168.188.21:8081` |
+| nas-01       | `nas-01-node`           | `192.168.188.11:9100` |
 
 Prometheus therefore monitors:
 
@@ -802,6 +814,8 @@ Prometheus therefore monitors:
 - Raspberry Pi host resources
 - Docker container resources, including the frontend container
 - Prometheus itself
+- Docker VM host and container resources
+- NAS availability, system resources, and backup telemetry
 
 #### FastAPI Metrics
 
@@ -819,7 +833,7 @@ The existing `/health` endpoint remains responsible for simple liveness checking
 
 #### Host Metrics
 
-node_exporter observes the Raspberry Pi host using read-only host filesystem mounts for `/proc`, `/sys`, and the root filesystem.
+The cato `node_exporter` container observes the Raspberry Pi host using read-only host filesystem mounts for `/proc`, `/sys`, and the root filesystem.
 
 This provides host-level metrics including:
 
@@ -830,7 +844,7 @@ This provides host-level metrics including:
 - uptime
 - network activity
 
-node_exporter is reachable only through the internal Docker Compose network and does not publish a host port.
+The cato exporter is reachable only through the internal Docker Compose network and does not publish a host port. The separately managed NAS exporter serves host metrics and reads the backup telemetry textfile.
 
 #### Container Metrics
 
@@ -849,14 +863,16 @@ cAdvisor does not publish port `8080` to the host.
 
 #### Prometheus
 
-Prometheus stores recent metrics in the persistent `prometheus_data` Docker volume.
+Prometheus scrapes and evaluates rules every 15 seconds. It stores recent metrics in the persistent `prometheus_data` Docker volume.
 
-Retention is bounded to:
+The local TSDB is configured with both time and size retention.
 
 ```text
-7 days
-1 GiB maximum
+time: 7d
+size: 1GB
 ```
+
+The time and size settings govern block retention, whichever limit is reached first. Prometheus counts the write-ahead log and head chunks toward the size setting, but enforces retention by removing persistent blocks. Actual disk usage can therefore exceed the size setting. [Prometheus storage documentation](https://prometheus.io/docs/prometheus/3.13/storage/#operational-aspects)
 
 Prometheus is bound only to:
 
@@ -872,7 +888,7 @@ Prometheus configuration is stored in:
 monitoring/prometheus/prometheus.yml
 ```
 
-The deployment script restarts Prometheus when monitoring is active so changes to the bind-mounted configuration are loaded during deployment.
+The [Prometheus configuration](../monitoring/prometheus/prometheus.yml) loads the explicit relative path `rules/nas-backup.yml`. Compose mounts `monitoring/prometheus/rules` read-only at `/etc/prometheus/rules`. The deployment script restarts a running Prometheus service to load bind-mounted changes and waits for readiness. Readiness confirms that Prometheus can serve requests. Inspect the targets and rule APIs to verify scrapes and rule evaluation.
 
 #### Grafana
 
@@ -894,10 +910,12 @@ Dashboard provisioning is configured through:
 monitoring/grafana/provisioning/dashboards/default.yml
 ```
 
-The version-controlled dashboard is:
+Git stores the definitions for all three dashboards.
 
 ```text
 monitoring/grafana/dashboards/homelab-overview.json
+monitoring/grafana/dashboards/vm-docker-01-overview.json
+monitoring/grafana/dashboards/nas-01-overview.json
 ```
 
 `Homelab Overview` uses the Grafana V2 resource schema and contains:
@@ -909,33 +927,88 @@ monitoring/grafana/dashboards/homelab-overview.json
 - request latency percentiles
 - FastAPI process memory
 
-The deployed dashboard is file-provisioned with UI updates disabled. Git is therefore the source of truth for the deployed dashboard.
+`vm-docker-01 Overview` shows VM host and container metrics. `nas-01 Overview` uses 18 queries across 16 panels to show NAS availability, uptime, CPU, memory, filesystem capacity and utilization, disk and network throughput, and backup telemetry. The backup panels show the last successful backup and integrity check, their ages, the file age, and the collector status.
+
+The dashboards are file-provisioned with UI updates disabled. NAS CPU, memory, and filesystem thresholds are visualization settings. The availability panel shows **Scrape failed** for a fresh `up = 0` and neutral **No data** for a missing or stale sample. Five NAS queries use `-1` as the Grafana presentation fallback for **No data**. The recording and alerting rules use the presence and validity of telemetry to determine state.
+
+#### NAS Backup Telemetry
+
+The NAS-side publisher writes Restic telemetry to `/var/lib/homelab-metrics/restic-nas-data.prom` for Node Exporter's textfile collector. Prometheus reads it through the `nas-01-node` scrape job.
+
+| Metric                                                | Meaning                                                                     |
+| ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| `homelab_backup_last_success_timestamp_seconds`       | Unix timestamp in seconds of the last successful backup.                    |
+| `homelab_backup_last_check_success_timestamp_seconds` | Unix timestamp in seconds of the last successful integrity check.           |
+| `node_textfile_mtime_seconds`                         | File modification time in Unix seconds, selected by the exact `file` label. |
+| `node_textfile_scrape_error`                          | Collector-wide status. `0` is clean and `1` reports an error.               |
+
+The two success values are event timestamps. The sample timestamp records when Prometheus collected the value. A recent scrape can carry an old success timestamp. File age measures publisher freshness, while success age measures protection freshness. The mtime was observed advancing in 60-second steps while both success timestamps stayed unchanged between successful Restic runs. Publishing throughout a complete Fedora offline period remains unverified.
+
+An overdue backup means the last recorded success is at least 24 hours old, the recovery point objective (RPO). The timestamp contains no outcome for the latest attempt and provides no evidence of data loss. Temporary RPO violations are accepted when Fedora is unavailable. The integrity-check threshold is a rolling 604,800 seconds since the last success, with no schedule grace period.
+
+The platform repository owns the scrape configuration, monitoring telemetry contract, dashboards, recording and alerting rules, validation, and operator procedures. NAS provisioning, network policy, storage inventory, backup design and scheduling, backup execution, and restore and disaster recovery are managed in [homelab-infrastructure](https://github.com/alessandro-arg/homelab-infrastructure).
+
+#### Native Prometheus Alerting
+
+Within the rule group, Prometheus evaluates five recordings before six native alerts. [`nas-backup` rule group](../monitoring/prometheus/rules/nas-backup.yml)
+
+| Recording rule                            | Result                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------- |
+| `nas:successful_scrape_timestamp_seconds` | Sample timestamp of `up = 1` for `192.168.188.11:9100`, at most 60 seconds old. |
+| `nas:textfile_collector_status`           | Current-scrape collector status when its value is `0` or `1`.                   |
+| `nas:backup_metrics_file_age_seconds`     | Age of the valid current-scrape mtime for the exact backup metrics file.        |
+| `nas:last_backup_age_seconds`             | Age of the valid last successful backup timestamp.                              |
+| `nas:last_integrity_check_age_seconds`    | Age of the valid last successful integrity-check timestamp.                     |
+
+The collector status, mtime, and success samples must belong to the same successful scrape. The event values must be finite Unix timestamps greater than zero and at or before evaluation time. Missing values and invalid timestamps leave the corresponding recordings absent. Each overdue alert also requires a clean collector and a valid file age below 180 seconds.
+
+| Alert                       | Condition                                                                                                                                 | Hold | Severity   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---- | ---------- |
+| `NASUnavailable`            | Failed or missing scrape, or no successful scrape sample at most 60 seconds old                                                           | `2m` | `critical` |
+| `NASBackupOverdue`          | Trusted backup age ≥ 24 hours (86,400 seconds)                                                                                            | `5m` | `warning`  |
+| `NASIntegrityCheckOverdue`  | Trusted integrity-check age ≥ 7 days (604,800 seconds)                                                                                    | `5m` | `warning`  |
+| `NASBackupMetricsStale`     | Valid file age ≥ 180 seconds                                                                                                              | `1m` | `warning`  |
+| `NASTextfileCollectorError` | Current collector status equals `1`                                                                                                       | `1m` | `warning`  |
+| `NASBackupMetricsMissing`   | Collector status missing or invalid, or clean collector with missing or invalid mtime or a missing or invalid timestamp from a fresh file | `2m` | `warning`  |
+
+An alert is **inactive** when the condition is absent, **pending** while the condition holds for less than its configured duration, and **firing** after the condition persists through that duration. Alerts retain `job` and `instance`, including when `up` disappears, and add `host=nas-01`, `service=nas-backup`, and the severity. The stale-file alert also carries the `file` label.
+
+- If the NAS scrape is unavailable, the dependent alerts clear on evaluation. Only `NASUnavailable` is eligible, even during its hold.
+- A known collector error suppresses the generic missing alert. With a clean collector, a stale file suppresses missing-timestamp diagnostics and both overdue alerts.
+- An independently observed stale mtime can coexist with a collector error or invalid collector status. With a clean collector and fresh file, one invalid success timestamp can coexist with an overdue alert for the other operation. Both overdue alerts can fire together when both ages are valid.
+- Recovery clears an alert on the next evaluation that no longer matches. A recurrence begins a new hold. A failed scrape becoming missing preserves the availability alert's timer. The missing-metrics alert also keeps its timer if the invalid field changes while the condition remains true.
+
+Prometheus exposes alert state in its interface and API. This integration has no Alertmanager or automatic notification delivery. Any NAS-side email alerting is managed in the infrastructure repository. A complete cato or Prometheus outage prevents local evaluation. See [Monitoring Troubleshooting](../README.md#monitoring-troubleshooting) for operator access and diagnostic queries.
 
 #### Monitoring Network Exposure
 
 The deployment intentionally exposes only the interfaces required by users:
 
 ```text
-LAN:
-FastAPI     :8000
-Grafana     :3000
+Trusted LAN on cato:
+Frontend    192.168.188.170:8080
+Grafana     192.168.188.170:3000
 
-Loopback only:
-PostgreSQL  :5432
-Prometheus  :9090
+Loopback on cato:
+FastAPI     127.0.0.1:8000
+PostgreSQL  127.0.0.1:5432
+Prometheus  127.0.0.1:9090
 
-Internal Docker network only:
+Internal cato Docker monitoring network:
 node_exporter :9100
 cAdvisor      :8080
+
+Restricted external scrape path:
+cato Prometheus -> nas-01 Node Exporter at 192.168.188.11:9100
 ```
 
-This keeps raw monitoring endpoints unavailable directly from the trusted LAN while Grafana provides the intended visualization interface.
+FastAPI defaults to a loopback host binding and the documented cato deployment uses that binding. Grafana is the trusted-LAN monitoring interface. Prometheus operator access uses cato loopback through an authorized SSH session.
 
 #### Monitoring Persistence and Recovery
 
 Prometheus and Grafana data are stored in persistent Docker volumes.
 
-The monitoring services use Docker restart policies and were verified to recover automatically after a Raspberry Pi reboot.
+The cato monitoring services use Docker restart policies. The original cato stack was verified to recover automatically after a Raspberry Pi reboot.
 
 After reboot:
 
@@ -943,8 +1016,10 @@ After reboot:
 - Prometheus became ready
 - Grafana became available
 - node_exporter and cAdvisor restarted
-- all four Prometheus scrape targets returned `up = 1`
-- the provisioned Grafana dashboard became available without manual intervention
+- the four original cato scrape targets returned `up = 1`
+- the provisioned `Homelab Overview` dashboard became available without manual intervention
+
+See the [NAS monitoring follow-up](roadmap.md#nas-monitoring-follow-up) for production acceptance of the NAS dashboard and live rule evaluation.
 
 ### PostgreSQL
 
@@ -1096,6 +1171,24 @@ backend/
     └── test_sqlalchemy_repository.py
 ```
 
+The monitoring integration lives under `monitoring/`.
+
+```text
+monitoring/
+├── prometheus/
+│   ├── prometheus.yml
+│   ├── rules/nas-backup.yml
+│   └── tests/nas-backup.test.yml
+└── grafana/
+    ├── dashboards/
+    │   ├── homelab-overview.json
+    │   ├── nas-01-overview.json
+    │   └── vm-docker-01-overview.json
+    └── provisioning/
+```
+
+The Prometheus config defines the scrape jobs and loads the rules. The rule file holds recording and alert expressions, the test file supplies synthetic samples and expected results, and the Grafana JSON defines the dashboard through the existing provisioning.
+
 ## Testing Strategy
 
 The test suite uses several levels of testing.
@@ -1152,6 +1245,14 @@ integration
 ```
 
 This allows fast tests and database integration tests to be run separately.
+
+### Monitoring Validation
+
+The [permanent Prometheus suite](../monitoring/prometheus/tests/nas-backup.test.yml) covers all six alerts in 17 deterministic scenarios with 143 PromQL assertions and 14 alert-rule assertions. Independent local validation passed with the official Prometheus v3.13.1 image. The suite is part of the container-validation workflow.
+
+Temporary dashboard checks verified 16 panels and 18 queries, including 379 PromQL evaluations across 42 scenarios. An isolated Grafana instance successfully provisioned the NAS dashboard, and a browser check verified neutral **No data** during simulated scrape failure. The temporary dashboard fixtures are outside the repository and CI suite.
+
+The isolated Prometheus smoke test loaded and evaluated all 11 rules. All five recording metrics appeared during healthy synthetic telemetry and disappeared during simulated scrape failure. `NASUnavailable` progressed from inactive to pending to firing and returned to inactive after recovery. The other five alerts were inactive at every verified checkpoint. The disposable test containers were removed after validation.
 
 ## Current Technical Decisions
 
@@ -1214,5 +1315,5 @@ Later phases may introduce:
 - Authentication
 - Kubernetes
 - Centralized logging
-- Alerting
+- Automated notification delivery and centralized notification management, including Alertmanager
 - Distributed tracing

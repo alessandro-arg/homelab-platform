@@ -93,6 +93,8 @@ The project currently provides:
 - Persistent Prometheus and Grafana storage
 - Provisioned Prometheus Grafana data source
 - Version-controlled `Homelab Overview` Grafana dashboard
+- Dedicated `nas-01 Overview` dashboard for NAS system, storage, network, and backup telemetry
+- Native Prometheus recording and alerting rules for NAS availability and backup telemetry
 - Automatic monitoring-stack deployment through the existing CI/CD workflow
 - Explicit Docker Compose network segmentation for application, data, monitoring, and test traffic
 - Reduced unnecessary container-to-container reachability
@@ -107,6 +109,8 @@ The project currently provides:
 Application data is stored persistently in PostgreSQL and remains available when the FastAPI backend restarts.
 
 Application analytics summarize the current stored dataset. They do not represent historical status transitions or a conversion funnel.
+
+The NAS integration has passed independent local validation. See the [Phase 6 NAS monitoring follow-up](docs/roadmap.md#nas-monitoring-follow-up) for rollout and production acceptance.
 
 ## Available API Endpoints
 
@@ -189,10 +193,16 @@ homelab-platform/
 │   └── roadmap.md
 ├── monitoring/
 │   ├── prometheus/
-│   │   └── prometheus.yml
+│   │   ├── prometheus.yml
+│   │   ├── rules/
+│   │   │   └── nas-backup.yml
+│   │   └── tests/
+│   │       └── nas-backup.test.yml
 │   └── grafana/
 │       ├── dashboards/
-│       │   └── homelab-overview.json
+│       │   ├── homelab-overview.json
+│       │   ├── nas-01-overview.json
+│       │   └── vm-docker-01-overview.json
 │       └── provisioning/
 │           ├── dashboards/
 │           │   └── default.yml
@@ -337,6 +347,8 @@ The validation:
 8. Checks `/api/health` and `/api/applications` through the Nginx reverse proxy.
 
 The PostgreSQL named volume is preserved during validation.
+
+The container-validation job also checks both Compose configurations and runs the Prometheus config, rule, and unit-test checks. See [Monitoring Validation](#monitoring-validation) for the local commands.
 
 ### Container Troubleshooting
 
@@ -509,7 +521,7 @@ Push to main
 Fast tests
 PostgreSQL integration test
 Frontend validation
-Container validation
+Container validation (Compose config, Prometheus checks, application smoke test)
     |
     | all validation succeeds
     v
@@ -529,6 +541,9 @@ Fast-forward deployment checkout
     |
     v
 docker compose up --build -d
+    |
+    v
+Restart Prometheus and check readiness if it is running
     |
     v
 Verify Alembic migration
@@ -552,18 +567,42 @@ A failed CI validation prevents the deployment job from running.
 
 ### Manual Deployment Fallback
 
-If automated deployment is unavailable, the Raspberry Pi can still be updated manually:
+If automated deployment is unavailable, use Bash to update the Raspberry Pi manually.
 
 ```bash
-cd /opt/homelab-platform
+(
+  set -euo pipefail
+  cd /opt/homelab-platform
 
-git status
-git fetch origin main
-git merge --ff-only origin/main
+  git status
+  git fetch origin main
+  git merge --ff-only origin/main
 
-docker compose up --build -d
-docker compose ps -a
+  docker compose up --build -d
+
+  if docker compose ps --services --status running | grep -qx prometheus; then
+    docker compose restart prometheus
+    prometheus_ready=false
+    for _ in {1..30}; do
+      if curl -fsS http://127.0.0.1:9090/-/ready >/dev/null; then
+        prometheus_ready=true
+        break
+      fi
+      sleep 1
+    done
+
+    if [[ "$prometheus_ready" != true ]]; then
+      echo "Prometheus did not become ready." >&2
+      docker compose logs prometheus
+      exit 1
+    fi
+  fi
+
+  docker compose ps -a
+)
 ```
+
+Compose can reuse the running Prometheus container when only bind-mounted configuration or rule files change. Restarting Prometheus loads those changes, and the readiness check confirms it can serve requests. The restart and check run only when Prometheus is running after Compose starts the services, so the same procedure works with the monitoring profile disabled.
 
 Do not use:
 
@@ -625,7 +664,7 @@ The optional monitoring stack runs through the Docker Compose `monitoring` profi
 
 It contains:
 
-- `prometheus` - metrics collection and time-series storage
+- `prometheus` - metrics collection, time-series storage, and rule evaluation
 - `node_exporter` - Raspberry Pi host metrics
 - `cadvisor` - Docker container metrics
 - `grafana` - dashboards and visualization
@@ -641,15 +680,14 @@ The `/health` and `/metrics` endpoints are excluded from HTTP request statistics
 ### Monitoring Architecture
 
 ```text
-FastAPI /metrics ──────┐
-node_exporter ─────────┤
-cAdvisor ──────────────┼──> Prometheus ───> Grafana
-Prometheus ────────────┘
+cato local targets ────────┐
+vm-docker-01 exporters ────┼──> Prometheus on cato ───> Grafana on cato
+nas-01 Node Exporter ──────┘
 ```
 
-Prometheus retains up to seven days of metrics with a maximum local storage size of 1 GiB.
+The four cato monitoring containers run on the existing Compose monitoring network. Prometheus also scrapes two exporters on `vm-docker-01` and NAS Node Exporter at `192.168.188.11:9100` under the `nas-01-node` job. It scrapes targets and evaluates rules every 15 seconds.
 
-Prometheus and Grafana use persistent Docker volumes.
+Prometheus and Grafana use persistent Docker volumes. Prometheus has `7d` time retention and a `1GB` size retention setting. See [Monitoring Architecture](docs/architecture.md#monitoring-architecture) for the scrape topology, storage behavior, and NAS alert rules.
 
 ### Start Monitoring
 
@@ -682,21 +720,17 @@ The following interfaces are not exposed directly to the LAN:
 FastAPI      127.0.0.1:8000
 PostgreSQL   127.0.0.1:5432
 Prometheus   127.0.0.1:9090
-node_exporter internal Docker network only
-cAdvisor      internal Docker network only
+node_exporter cato Docker monitoring network only
+cAdvisor      cato Docker monitoring network only
 ```
 
-### Grafana Dashboard
+The NAS exporter is a separate, restricted scrape endpoint for cato. Use Grafana on the trusted LAN or Prometheus through authorized access to cato when investigating NAS metrics.
+
+### Grafana Dashboards
 
 Grafana uses a provisioned Prometheus data source.
 
-The `Homelab Overview` dashboard is stored in Git at:
-
-```text
-monitoring/grafana/dashboards/homelab-overview.json
-```
-
-and displays:
+`Homelab Overview` displays the following cato and application metrics. [Dashboard definition](monitoring/grafana/dashboards/homelab-overview.json)
 
 - Raspberry Pi CPU, memory, load, root filesystem usage, and uptime
 - Container CPU, memory, and network activity
@@ -705,11 +739,15 @@ and displays:
 - Request latency percentiles
 - FastAPI process memory
 
-The dashboard is file-provisioned and cannot be permanently modified through the deployed Grafana UI.
+[vm-docker-01 Overview](monitoring/grafana/dashboards/vm-docker-01-overview.json) shows host and container metrics for the Docker VM.
+
+[nas-01 Overview](monitoring/grafana/dashboards/nas-01-overview.json) contains 16 panels with 18 queries. It shows availability, uptime, CPU, memory, filesystem capacity and utilization, disk and network throughput, and backup and integrity-check freshness. It also shows the backup metrics file age and textfile collector status. Unavailable telemetry is shown as neutral **No data**.
+
+The dashboards are file-provisioned with UI updates disabled. After deployment, open `http://<raspberry-pi-lan-ip>:3000` from the trusted LAN and look for **nas-01 Overview** under **Dashboards** in the configured **Homelab** folder. Confirm the dashboard location, healthy values, and filesystem display names during [production acceptance](docs/roadmap.md#nas-monitoring-follow-up).
 
 ### Monitoring Troubleshooting
 
-Check monitoring services:
+Check the monitoring services in the deployment checkout during an authorized SSH session on cato.
 
 ```bash
 docker compose ps
@@ -724,29 +762,90 @@ docker compose logs node_exporter
 docker compose logs cadvisor
 ```
 
-Verify Prometheus readiness:
+Prometheus is available on cato at `127.0.0.1:9090`. Use that address from the SSH session. If you have authorized SSH access to cato and its SSH configuration permits local forwarding for your account, run the tunnel command from the administration workstation. Then open `http://127.0.0.1:19090/targets` or `http://127.0.0.1:19090/alerts` in the browser.
 
 ```bash
-curl --fail http://127.0.0.1:9090/-/ready
+ssh -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:19090:127.0.0.1:9090 cato
 ```
 
-Verify scrape targets:
+After deployment, the following API calls check readiness and show the NAS target, rule health, and active alerts. The JSON-filtering examples require `jq` on the machine where you run them.
 
 ```bash
-curl --silent \
-  'http://127.0.0.1:9090/api/v1/query?query=up'
+prom=http://127.0.0.1:9090
+curl -fsS "$prom/-/ready"
+curl -fsS "$prom/api/v1/targets?state=active" |
+  jq '.data.activeTargets[] | select(.labels.job == "nas-01-node") |
+      {labels, health, lastScrape, lastError}'
+curl -fsS "$prom/api/v1/rules" |
+  jq '.data.groups[] | select(.name == "nas-backup") |
+      .rules[] | {name, health, state, lastError}'
+curl -fsS "$prom/api/v1/alerts" |
+  jq '.data.alerts[] | select(.labels.job == "nas-01-node")'
 ```
 
-The expected monitored targets are:
+Query `up` to see which configured targets are being scraped successfully.
+
+```bash
+curl -fsSG "$prom/api/v1/query" --data-urlencode 'query=up'
+```
+
+Prometheus is configured to scrape four targets on cato, two on the Docker VM, and one on the NAS.
 
 ```text
-backend:8000
-prometheus:9090
-node_exporter:9100
-cadvisor:8080
+cato            backend:8000, prometheus:9090, node_exporter:9100, cadvisor:8080
+vm-docker-01    192.168.188.21:9100, 192.168.188.21:8081
+nas-01          192.168.188.11:9100
 ```
 
-All should report up = 1.
+A healthy scrape reports `up = 1`. The NAS rules also require the sample to be at most 60 seconds old. If the target is healthy and backup panels show **No data**, use these queries to compare the raw metrics with the recording-rule results.
+
+```bash
+prom_query() {
+  curl -fsSG "$prom/api/v1/query" --data-urlencode "query=$1"
+}
+
+prom_query 'time() - timestamp(up{job="nas-01-node",instance="192.168.188.11:9100"})'
+prom_query 'node_textfile_scrape_error{job="nas-01-node"}'
+prom_query 'time() - node_textfile_mtime_seconds{job="nas-01-node",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+prom_query '{__name__=~"homelab_backup_last_(check_)?success_timestamp_seconds",job="nas-01-node"}'
+prom_query '{__name__=~"nas:.*",job="nas-01-node"}'
+```
+
+Check the collector status and file age first. With a clean collector and a file younger than 180 seconds, compare the raw event timestamps with the recorded ages. A missing recording points to a missing or invalid input, or to a sample from an earlier scrape. A valid overdue age concerns the last recorded success. The metrics contain no latest-attempt outcome. See [Native Prometheus Alerting](docs/architecture.md#native-prometheus-alerting) for the diagnostic conditions and hold durations.
+
+### Monitoring Validation
+
+From the repository root, validate both Compose configurations and the deployment script syntax.
+
+```bash
+docker compose --env-file .env.example config --quiet
+docker compose --env-file .env.example --profile monitoring config --quiet
+bash -n scripts/deploy.sh
+```
+
+For the Prometheus checks on Fedora with SELinux, use Bash to create and validate a disposable copy.
+
+```bash
+(
+  set -euo pipefail
+  prom_tmp=$(mktemp -d)
+  trap 'rm -rf -- "$prom_tmp"' EXIT
+  cp -R monitoring/prometheus "$prom_tmp/prometheus"
+
+  promtool_docker() {
+    docker run --rm --network none --user 0:0 --entrypoint /bin/promtool \
+      -v "$prom_tmp/prometheus:/etc/prometheus:ro,Z" \
+      prom/prometheus:v3.13.1 "$@"
+  }
+
+  promtool_docker check config /etc/prometheus/prometheus.yml
+  promtool_docker check rules /etc/prometheus/rules/nas-backup.yml
+  promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
+)
+```
+
+The container user override and private SELinux label apply only to the disposable validation environment. The repository and production mounts keep their existing settings. The Ubuntu GitHub Actions runner uses the repository directory as a read-only bind mount and the image's default user. Both workflows use `prom/prometheus:v3.13.1` and network-isolated validation containers. The [permanent rule tests](monitoring/prometheus/tests/nas-backup.test.yml) use synthetic samples and require no private NAS access.
 
 ## Local Development
 
