@@ -1,0 +1,988 @@
+rule_files:
+  - ../rules/nas-backup.yml
+evaluation_interval: 15s
+
+tests:
+  - name: healthy_telemetry_and_zero_age
+    start_timestamp: &start 1700000000
+    interval: &interval 15s
+    input_series:
+      - series: &raw_up 'up{job="nas-01-node",instance="192.168.188.11:9100"}'
+        values: '1x24'
+      - series: &raw_collector 'node_textfile_scrape_error{job="nas-01-node",instance="192.168.188.11:9100"}'
+        values: '0x24'
+      - series: &raw_file 'node_textfile_mtime_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+        values: '1700000000+15x24'
+      - series: &raw_backup 'homelab_backup_last_success_timestamp_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+        values: '1700000000x24'
+      - series: &raw_check 'homelab_backup_last_check_success_timestamp_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+        values: '1700000000x24'
+    promql_expr_test:
+      - expr: 'nas:successful_scrape_timestamp_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'nas:successful_scrape_timestamp_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 1700000000
+      - expr: 'nas:textfile_collector_status{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'nas:textfile_collector_status{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 0
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'nas:backup_metrics_file_age_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+            value: 0
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'nas:last_backup_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 0
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'nas:last_integrity_check_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 0
+      - expr: 'nas:successful_scrape_timestamp_seconds{job="nas-01-node"}'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'nas:successful_scrape_timestamp_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 1700000360
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'nas:backup_metrics_file_age_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+            value: 0
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'nas:last_backup_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 360
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'nas:last_integrity_check_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 360
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 6m
+        exp_samples: []
+
+  - name: missing_expected_target_with_other_scrapes
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_collector
+        values: '0x24'
+      - series: *raw_file
+        values: '1700000000+15x24'
+      - series: *raw_backup
+        values: '1699996400x24'
+      - series: *raw_check
+        values: '1699913600x24'
+      - series: 'up{job="other-node",instance="192.168.188.11:9100"}'
+        values: '1x8'
+      - series: 'up{job="nas-01-node",instance="192.168.188.99:9100"}'
+        values: '1x8'
+    promql_expr_test:
+      - expr: 'nas:successful_scrape_timestamp_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'nas:textfile_collector_status{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - &unavailable_pending {labels: '{alertname="NASUnavailable",alertstate="pending"}', value: 1}
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m45s
+        exp_samples:
+          - *unavailable_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m
+        exp_samples:
+          - &unavailable_firing {labels: '{alertname="NASUnavailable",alertstate="firing"}', value: 1}
+    alert_rule_test:
+      - alertname: NASUnavailable
+        eval_time: 1m45s
+        exp_alerts: []
+      - alertname: NASUnavailable
+        eval_time: 2m
+        exp_alerts:
+          - &unavailable_alert
+            exp_labels:
+              job: nas-01-node
+              instance: '192.168.188.11:9100'
+              host: nas-01
+              service: nas-backup
+              severity: critical
+            exp_annotations:
+              summary: NAS exporter unavailable on nas-01
+              description: >-
+                Prometheus has had no successful scrape sample at most 60 seconds old for
+                192.168.188.11:9100 for at least 2 minutes. Check the target and its latest scrape
+                error.
+
+  # The first failed scrape recovers before firing. The next one changes from up=0 to
+  # an absent series without changing alert identity. Collector errors during downtime are suppressed.
+  - name: failed_scrape_then_stale_marker_and_timer_reset
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1 0 1 0 stale _x7 1 0 1'
+      - series: *raw_collector
+        values: '0 1 0 1x8 0 1 0'
+      - series: *raw_file
+        values: '1700000000+15x24'
+      - series: *raw_backup
+        values: '1699996400x24'
+      - series: *raw_check
+        values: '1699913600x24'
+    promql_expr_test:
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 15s
+        exp_samples:
+          - *unavailable_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 30s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 45s
+        exp_samples:
+          - *unavailable_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m
+        exp_samples:
+          - *unavailable_pending
+      - expr: 'nas:textfile_collector_status{job="nas-01-node"}'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m30s
+        exp_samples:
+          - *unavailable_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m45s
+        exp_samples:
+          - *unavailable_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 3m15s
+        exp_samples:
+          - *unavailable_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 3m30s
+        exp_samples: []
+    alert_rule_test:
+      - alertname: NASUnavailable
+        eval_time: 2m45s
+        exp_alerts: [*unavailable_alert]
+
+  - name: scrape_age_limit_without_stale_marker
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1'
+      - series: *raw_collector
+        values: '0'
+      - series: *raw_file
+        values: '1700000000'
+      - series: *raw_backup
+        values: '1700000000'
+      - series: *raw_check
+        values: '1700000000'
+    promql_expr_test:
+      - expr: 'nas:successful_scrape_timestamp_seconds{job="nas-01-node"}'
+        eval_time: 1m
+        exp_samples:
+          - labels: 'nas:successful_scrape_timestamp_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 1700000000
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 1m
+        exp_samples:
+          - labels: 'nas:backup_metrics_file_age_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+            value: 60
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'nas:successful_scrape_timestamp_seconds{job="nas-01-node"}'
+        eval_time: 1m15s
+        exp_samples: []
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 1m15s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m15s
+        exp_samples:
+          - *unavailable_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 3m
+        exp_samples:
+          - *unavailable_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 3m15s
+        exp_samples:
+          - *unavailable_firing
+
+  # The latest successful scrape omits a different field each time without marking the
+  # prior sample stale. That older sample remains visible to a raw instant selector.
+  - name: previous_scrape_samples_cannot_satisfy_current_scrape
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x5'
+      - series: *raw_collector
+        values: '0 _ 0x3'
+      - series: *raw_file
+        values: '1700000000+15x1 _ 1700000045+15x2'
+      - series: *raw_backup
+        values: '1700000000x2 _ 1700000000x1'
+      - series: *raw_check
+        values: '1700000000x3 _ 1700000000'
+    promql_expr_test:
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'nas:textfile_collector_status{job="nas-01-node"}'
+        eval_time: 15s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 15s
+        exp_samples:
+          - &missing_pending {labels: '{alertname="NASBackupMetricsMissing",alertstate="pending"}', value: 1}
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 30s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 30s
+        exp_samples:
+          - *missing_pending
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 45s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 45s
+        exp_samples:
+          - *missing_pending
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m15s
+        exp_samples: []
+
+  - name: wrong_job_instance_or_file_does_not_supply_backup_telemetry
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '0x24'
+      - series: *raw_check
+        values: '1699913600x24'
+      - series: 'node_textfile_mtime_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/other.prom"}'
+        values: '1700000000+15x24'
+      - series: 'node_textfile_mtime_seconds{job="nas-01-node",instance="192.168.188.99:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+        values: '1700000000+15x24'
+      - series: 'node_textfile_mtime_seconds{job="other-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+        values: '1700000000+15x24'
+      - series: 'homelab_backup_last_success_timestamp_seconds{job="nas-01-node",instance="192.168.188.99:9100"}'
+        values: '1699996400x24'
+      - series: 'homelab_backup_last_success_timestamp_seconds{job="other-node",instance="192.168.188.11:9100"}'
+        values: '1699996400x24'
+    promql_expr_test:
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m
+        exp_samples:
+          - &missing_firing {labels: '{alertname="NASBackupMetricsMissing",alertstate="firing"}', value: 1}
+    alert_rule_test:
+      - alertname: NASBackupMetricsMissing
+        eval_time: 2m
+        exp_alerts:
+          - &missing_alert
+            exp_labels:
+              job: nas-01-node
+              instance: '192.168.188.11:9100'
+              host: nas-01
+              service: nas-backup
+              severity: warning
+            exp_annotations:
+              summary: Required NAS backup telemetry is missing or invalid on nas-01
+              description: >-
+                For 2 minutes, successful scrapes of 192.168.188.11:9100 have lacked a valid collector
+                status, or a clean collector has lacked a valid backup file mtime or a required
+                timestamp from a fresh file. Check the raw metrics on the NAS target.
+
+  # The field is absent at startup, briefly valid at 15s, then invalid from 30s
+  # through 3m. The range assertion checks every evaluated invalid sample.
+  - name: missing_and_invalid_backup_timestamp
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '0x24'
+      - series: *raw_file
+        values: '1700000000+15x24'
+      - series: *raw_backup
+        values: '_ 1700000015 stale 0 -1 1700003600 NaN +Inf -Inf -1x3 1700000195'
+      - series: *raw_check
+        values: '1699913600x24'
+    promql_expr_test:
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - *missing_pending
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'nas:last_backup_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 0
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 15s
+        exp_samples: []
+      - expr: 'max_over_time(nas:last_backup_age_seconds{job="nas-01-node"}[2m45s])'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count_over_time(ALERTS{alertname!="NASBackupMetricsMissing"}[3m])'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 30s
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m15s
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m30s
+        exp_samples:
+          - *missing_firing
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 3m15s
+        exp_samples:
+          - labels: 'nas:last_backup_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 0
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 3m15s
+        exp_samples: []
+
+  - name: missing_and_invalid_check_timestamp
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '0x24'
+      - series: *raw_file
+        values: '1700000000+15x24'
+      - series: *raw_backup
+        values: '1699996400x24'
+      - series: *raw_check
+        values: '_ 1700000015 stale 0 -1 1700003600 NaN +Inf -Inf -1x3 1700000195'
+    promql_expr_test:
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - *missing_pending
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'nas:last_integrity_check_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 0
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 15s
+        exp_samples: []
+      - expr: 'max_over_time(nas:last_integrity_check_age_seconds{job="nas-01-node"}[2m45s])'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count_over_time(ALERTS{alertname!="NASBackupMetricsMissing"}[3m])'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 30s
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m15s
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m30s
+        exp_samples:
+          - *missing_firing
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 3m15s
+        exp_samples:
+          - labels: 'nas:last_integrity_check_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 0
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 3m15s
+        exp_samples: []
+
+  - name: missing_and_invalid_file_mtime
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '0x24'
+      - series: *raw_file
+        values: '_ 1700000015 stale 0 -1 1700003600 NaN +Inf -Inf -1x3 1700000195'
+      - series: *raw_backup
+        values: '1699996400x24'
+      - series: *raw_check
+        values: '1699913600x24'
+    promql_expr_test:
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - *missing_pending
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'nas:backup_metrics_file_age_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+            value: 0
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 15s
+        exp_samples: []
+      - expr: 'max_over_time(nas:backup_metrics_file_age_seconds{job="nas-01-node"}[2m45s])'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count_over_time(ALERTS{alertname!="NASBackupMetricsMissing"}[3m])'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 30s
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m15s
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m30s
+        exp_samples:
+          - *missing_firing
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 3m15s
+        exp_samples:
+          - labels: 'nas:backup_metrics_file_age_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+            value: 0
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 3m15s
+        exp_samples: []
+
+  - name: missing_and_invalid_collector_status
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '_ 0 stale -1 2 0.5 NaN +Inf -Inf -1x3 0'
+      - series: *raw_file
+        values: '1700000000+15x24'
+      - series: *raw_backup
+        values: '1699996400x24'
+      - series: *raw_check
+        values: '1699913600x24'
+    promql_expr_test:
+      - expr: 'nas:textfile_collector_status{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - *missing_pending
+      - expr: 'nas:textfile_collector_status{job="nas-01-node"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'nas:textfile_collector_status{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 0
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 15s
+        exp_samples: []
+      - expr: 'max_over_time(nas:textfile_collector_status{job="nas-01-node"}[2m45s])'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count_over_time(ALERTS{alertname!="NASBackupMetricsMissing"}[3m])'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 30s
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m15s
+        exp_samples:
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m30s
+        exp_samples:
+          - *missing_firing
+      - expr: 'nas:textfile_collector_status{job="nas-01-node"}'
+        eval_time: 3m15s
+        exp_samples:
+          - labels: 'nas:textfile_collector_status{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 0
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 3m15s
+        exp_samples: []
+    alert_rule_test:
+      - alertname: NASBackupMetricsMissing
+        eval_time: 2m30s
+        exp_alerts: [*missing_alert]
+
+  # Start one second below both thresholds, then hit equality and one second over.
+  # Keep the file mtime advancing throughout the five-minute alert holds.
+  - name: backup_and_integrity_exact_thresholds_and_recovery
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '0x24'
+      - series: *raw_file
+        values: '1700000000+15x24'
+      - series: *raw_backup
+        values: '1699913601 1699913615 1699913629x19 1700000330x2'
+      - series: *raw_check
+        values: '1699395201 1699395215 1699395229x20 1700000345x1'
+    promql_expr_test:
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'nas:last_backup_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 86399
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'nas:last_integrity_check_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 604799
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'nas:last_backup_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 86400
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'nas:last_integrity_check_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 604800
+      - expr: 'nas:last_backup_age_seconds{job="nas-01-node"}'
+        eval_time: 30s
+        exp_samples:
+          - labels: 'nas:last_backup_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 86401
+      - expr: 'nas:last_integrity_check_age_seconds{job="nas-01-node"}'
+        eval_time: 30s
+        exp_samples:
+          - labels: 'nas:last_integrity_check_age_seconds{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 604801
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 15s
+        exp_samples:
+          - &backup_pending {labels: '{alertname="NASBackupOverdue",alertstate="pending"}', value: 1}
+          - &check_pending {labels: '{alertname="NASIntegrityCheckOverdue",alertstate="pending"}', value: 1}
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m
+        exp_samples:
+          - *backup_pending
+          - *check_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m15s
+        exp_samples:
+          - &backup_firing {labels: '{alertname="NASBackupOverdue",alertstate="firing"}', value: 1}
+          - &check_firing {labels: '{alertname="NASIntegrityCheckOverdue",alertstate="firing"}', value: 1}
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m30s
+        exp_samples:
+          - *check_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m45s
+        exp_samples: []
+    alert_rule_test:
+      - alertname: NASBackupOverdue
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: NASIntegrityCheckOverdue
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: NASBackupOverdue
+        eval_time: 5m15s
+        exp_alerts:
+          - &backup_alert
+            exp_labels:
+              job: nas-01-node
+              instance: '192.168.188.11:9100'
+              host: nas-01
+              service: nas-backup
+              severity: warning
+            exp_annotations:
+              summary: NAS backup is overdue on nas-01
+              description: >-
+                The last recorded successful Restic backup for 192.168.188.11:9100 has been at least 24
+                hours old for 5 minutes. The backup has exceeded its recovery point objective.
+      - alertname: NASIntegrityCheckOverdue
+        eval_time: 5m15s
+        exp_alerts:
+          - &check_alert
+            exp_labels:
+              job: nas-01-node
+              instance: '192.168.188.11:9100'
+              host: nas-01
+              service: nas-backup
+              severity: warning
+            exp_annotations:
+              summary: NAS integrity check is overdue on nas-01
+              description: >-
+                The last recorded successful Restic integrity check for 192.168.188.11:9100 has been at
+                least 7 days old for 5 minutes.
+
+  # A clean collector reports an overdue backup before the file becomes stale.
+  # The stale file suppresses both freshness monitoring and the downstream missing timestamp.
+  - name: file_age_exact_threshold_and_stale_file_suppression
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '0x24'
+      - series: *raw_file
+        values: '1699999821 1699999835 1699999849x3 1700000090+15x2'
+      - series: *raw_backup
+        values: '1699913600x5 1700000090x2'
+      - series: *raw_check
+        values: '1700000000 stale _x3 1700000090x2'
+    promql_expr_test:
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'nas:backup_metrics_file_age_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+            value: 179
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'nas:backup_metrics_file_age_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+            value: 180
+      - expr: 'nas:backup_metrics_file_age_seconds{job="nas-01-node"}'
+        eval_time: 30s
+        exp_samples:
+          - labels: 'nas:backup_metrics_file_age_seconds{job="nas-01-node",instance="192.168.188.11:9100",file="/var/lib/homelab-metrics/restic-nas-data.prom"}'
+            value: 181
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - *backup_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 15s
+        exp_samples:
+          - &file_pending {labels: '{alertname="NASBackupMetricsStale",alertstate="pending"}', value: 1}
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m
+        exp_samples:
+          - *file_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m15s
+        exp_samples:
+          - &file_firing {labels: '{alertname="NASBackupMetricsStale",alertstate="firing"}', value: 1}
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m30s
+        exp_samples: []
+    alert_rule_test:
+      - alertname: NASBackupMetricsStale
+        eval_time: 1m
+        exp_alerts: []
+      - alertname: NASBackupMetricsStale
+        eval_time: 1m15s
+        exp_alerts:
+          - &file_alert
+            exp_labels:
+              job: nas-01-node
+              instance: '192.168.188.11:9100'
+              host: nas-01
+              service: nas-backup
+              severity: warning
+              file: /var/lib/homelab-metrics/restic-nas-data.prom
+            exp_annotations:
+              summary: NAS backup metrics file is stale on nas-01
+              description: >-
+                The reported modification time of /var/lib/homelab-metrics/restic-nas-data.prom on
+                192.168.188.11:9100 has been at least 180 seconds old for 1 minute. Check the metrics
+                publisher.
+
+  - name: collector_error_with_stale_then_missing_file
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '1x5 0x2'
+      - series: *raw_file
+        values: '1699999820x4 stale 1700000090+15x2'
+      - series: *raw_backup
+        values: '_x5 1700000090x2'
+      - series: *raw_check
+        values: '_x5 1700000090x2'
+    promql_expr_test:
+      - expr: 'nas:textfile_collector_status{job="nas-01-node"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'nas:textfile_collector_status{job="nas-01-node",instance="192.168.188.11:9100"}'
+            value: 1
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - &collector_pending {labels: '{alertname="NASTextfileCollectorError",alertstate="pending"}', value: 1}
+          - *file_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 45s
+        exp_samples:
+          - *collector_pending
+          - *file_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m
+        exp_samples:
+          - &collector_firing {labels: '{alertname="NASTextfileCollectorError",alertstate="firing"}', value: 1}
+          - *file_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m15s
+        exp_samples:
+          - *collector_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m30s
+        exp_samples: []
+    alert_rule_test:
+      - alertname: NASTextfileCollectorError
+        eval_time: 45s
+        exp_alerts: []
+      - alertname: NASTextfileCollectorError
+        eval_time: 1m
+        exp_alerts:
+          - &collector_alert
+            exp_labels:
+              job: nas-01-node
+              instance: '192.168.188.11:9100'
+              host: nas-01
+              service: nas-backup
+              severity: warning
+            exp_annotations:
+              summary: NAS textfile collector reports an error on nas-01
+              description: >-
+                Node Exporter on 192.168.188.11:9100 has reported a textfile collector error for 1
+                minute. The status covers all files handled by that collector.
+      - alertname: NASBackupMetricsStale
+        eval_time: 1m
+        exp_alerts: [*file_alert]
+
+  - name: invalid_collector_status_with_independently_stale_file
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '2x8 0x1'
+      - series: *raw_file
+        values: '1699999820x9'
+      - series: *raw_backup
+        values: '1699996400x24'
+      - series: *raw_check
+        values: '1699913600x24'
+    promql_expr_test:
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - *file_pending
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 1m
+        exp_samples:
+          - *missing_pending
+          - *file_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m
+        exp_samples:
+          - *file_firing
+          - *missing_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m15s
+        exp_samples:
+          - *file_firing
+
+  - name: invalid_backup_with_independent_overdue_check
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '0x24'
+      - series: *raw_file
+        values: '1700000000+15x24'
+      - series: *raw_backup
+        values: '0x20 1700000315x1'
+      - series: *raw_check
+        values: '1699395200x21 1700000330'
+    promql_expr_test:
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - *check_pending
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m
+        exp_samples:
+          - *check_pending
+          - *missing_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 4m45s
+        exp_samples:
+          - *check_pending
+          - *missing_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m
+        exp_samples:
+          - *check_firing
+          - *missing_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m15s
+        exp_samples:
+          - *check_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m30s
+        exp_samples: []
+
+  - name: invalid_check_with_independent_overdue_backup
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x24'
+      - series: *raw_collector
+        values: '0x24'
+      - series: *raw_file
+        values: '1700000000+15x24'
+      - series: *raw_backup
+        values: '1699913600x21 1700000330'
+      - series: *raw_check
+        values: '0x20 1700000315x1'
+    promql_expr_test:
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 0s
+        exp_samples:
+          - *backup_pending
+          - *missing_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 2m
+        exp_samples:
+          - *backup_pending
+          - *missing_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 4m45s
+        exp_samples:
+          - *backup_pending
+          - *missing_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m
+        exp_samples:
+          - *backup_firing
+          - *missing_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m15s
+        exp_samples:
+          - *backup_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m30s
+        exp_samples: []
+
+  - name: availability_clears_an_already_firing_protection_alert
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x20 0 1x20'
+      - series: *raw_collector
+        values: '0x42'
+      - series: *raw_file
+        values: '1700000000+15x42'
+      - series: *raw_backup
+        values: '1699913600x42'
+      - series: *raw_check
+        values: '1699913600x42'
+    promql_expr_test:
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m
+        exp_samples:
+          - *backup_firing
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m15s
+        exp_samples:
+          - *unavailable_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 5m30s
+        exp_samples:
+          - *backup_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 10m15s
+        exp_samples:
+          - *backup_pending
+      - expr: 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 10m30s
+        exp_samples:
+          - *backup_firing
