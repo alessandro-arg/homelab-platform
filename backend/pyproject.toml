@@ -8,7 +8,9 @@ version = "0.1.0"
 description = "A self-hosted API for managing internship applications."
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi[standard-no-fastapi-cloud-cli]",
+    "fastapi[standard-no-fastapi-cloud-cli]==0.165.0",
+    "opentelemetry-api==1.45.3",
+    "opentelemetry-sdk==1.45.3",
     "sqlalchemy>=2.0,<3.0",
     "psycopg[binary]>=3.3,<4.0",
     "alembic>=1.18,<2.0",

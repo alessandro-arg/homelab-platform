@@ -1,0 +1,166 @@
+groups:
+  - name: proxmox-backup
+    rules:
+      - record: pve:successful_scrape_timestamp_seconds
+        expr: |
+          (timestamp(up{job="pve-01-node",instance="192.168.188.10:9100"}) >= time() - 60)
+          and on (job, instance)
+          (up{job="pve-01-node",instance="192.168.188.10:9100"} == 1)
+
+      - record: pve:textfile_collector_status
+        expr: |
+          (
+            (node_textfile_scrape_error{job="pve-01-node",instance="192.168.188.10:9100"} == 0)
+            or (node_textfile_scrape_error{job="pve-01-node",instance="192.168.188.10:9100"} == 1)
+          )
+          and (
+            timestamp(node_textfile_scrape_error{job="pve-01-node",instance="192.168.188.10:9100"})
+            == on (job, instance) pve:successful_scrape_timestamp_seconds
+          )
+
+      # Start from the clean collector so a dataset can be detected even when
+      # all four of its gauges are absent.
+      - record: pve:expected_backup_dataset
+        expr: |
+          label_replace((pve:textfile_collector_status == 0) + 1, "dataset", "vm-100", "job", "pve-01-node")
+          or label_replace((pve:textfile_collector_status == 0) + 1, "dataset", "vm-101", "job", "pve-01-node")
+          or label_replace((pve:textfile_collector_status == 0) + 1, "dataset", "host-config", "job", "pve-01-node")
+
+      # The gauge value is the event time. The sample timestamp identifies
+      # the scrape that collected it. Zero is valid only for historical success.
+      - record: pve:backup_last_success_timestamp_seconds
+        expr: |
+          (
+            (homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} >= 0)
+            <= on (job, instance) group_left pve:successful_scrape_timestamp_seconds
+          )
+          and (
+            timestamp(homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"})
+            == on (job, instance) group_left pve:successful_scrape_timestamp_seconds
+          )
+          and on (job, instance, dataset) pve:expected_backup_dataset
+
+      - record: pve:backup_last_check_success_timestamp_seconds
+        expr: |
+          (
+            (homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} >= 0)
+            <= on (job, instance) group_left pve:successful_scrape_timestamp_seconds
+          )
+          and (
+            timestamp(homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"})
+            == on (job, instance) group_left pve:successful_scrape_timestamp_seconds
+          )
+          and on (job, instance, dataset) pve:expected_backup_dataset
+
+      - record: pve:backup_last_run_success
+        expr: |
+          (
+            (homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} == 0)
+            or (homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} == 1)
+          )
+          and (
+            timestamp(homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"})
+            == on (job, instance) group_left pve:successful_scrape_timestamp_seconds
+          )
+          and on (job, instance, dataset) pve:expected_backup_dataset
+
+      - record: pve:backup_last_run_timestamp_seconds
+        expr: |
+          (
+            (homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} > 0)
+            <= on (job, instance) group_left pve:successful_scrape_timestamp_seconds
+          )
+          and (
+            timestamp(homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"})
+            == on (job, instance) group_left pve:successful_scrape_timestamp_seconds
+          )
+          and on (job, instance, dataset) pve:expected_backup_dataset
+
+      - alert: ProxmoxUnavailable
+        expr: |
+          absent(pve:successful_scrape_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100"})
+        for: 2m
+        labels:
+          severity: critical
+          host: pve-01
+          service: proxmox-backup
+        annotations:
+          summary: Proxmox exporter unavailable on pve-01
+          description: No successful scrape sample at most 60 seconds old for {{ $labels.instance }}.
+
+      - alert: ProxmoxVMBackupOverdue
+        expr: |
+          pve:expected_backup_dataset{dataset=~"vm-100|vm-101"}
+          and on (job, instance, dataset) (
+            (time() - (pve:backup_last_success_timestamp_seconds > 0) >= 604800)
+            or (pve:backup_last_success_timestamp_seconds == 0)
+          )
+        for: 5m
+        labels:
+          severity: warning
+          host: pve-01
+          service: proxmox-backup
+        annotations:
+          summary: Proxmox backup overdue for {{ $labels.dataset }} on pve-01
+          description: The last validated backup is at least seven days old or no successful backup has been recorded.
+
+      - alert: ProxmoxBackupFailed
+        expr: |
+          pve:expected_backup_dataset
+          and on (job, instance, dataset) (pve:backup_last_run_success == 0)
+          and on (job, instance, dataset) pve:backup_last_run_timestamp_seconds
+        for: 1m
+        labels:
+          severity: warning
+          host: pve-01
+          service: proxmox-backup
+        annotations:
+          summary: Proxmox backup failed for {{ $labels.dataset }} on pve-01
+          description: The latest recorded run failed. Check the backup logs for this dataset.
+
+      - alert: ProxmoxTextfileCollectorError
+        expr: pve:textfile_collector_status == 1
+        for: 1m
+        labels:
+          severity: warning
+          host: pve-01
+          service: proxmox-backup
+        annotations:
+          summary: Proxmox textfile collector reports an error on pve-01
+          description: Node Exporter reports an error reading or parsing its textfiles on {{ $labels.instance }}.
+
+      # The dataset identity stays the same as the failing fields change.
+      # A reported success additionally requires both historical successes.
+      - alert: ProxmoxBackupMetricsMissing
+        expr: |
+          (
+            pve:successful_scrape_timestamp_seconds
+            unless on (job, instance) pve:textfile_collector_status
+          )
+          or on (job, instance, dataset) (
+            pve:expected_backup_dataset
+            unless on (job, instance, dataset) (
+              pve:backup_last_success_timestamp_seconds
+              and on (job, instance, dataset) pve:backup_last_check_success_timestamp_seconds
+              and on (job, instance, dataset) pve:backup_last_run_timestamp_seconds
+              and on (job, instance, dataset) (
+                (pve:backup_last_run_success == 0)
+                or on (job, instance, dataset) (
+                  (pve:backup_last_run_success == 1)
+                  and on (job, instance, dataset) (pve:backup_last_success_timestamp_seconds > 0)
+                  and on (job, instance, dataset) (pve:backup_last_check_success_timestamp_seconds > 0)
+                )
+              )
+            )
+          )
+        for: 2m
+        labels:
+          severity: warning
+          host: pve-01
+          service: proxmox-backup
+        annotations:
+          summary: Proxmox backup telemetry missing or invalid on pve-01
+          description: >-
+            {{ if $labels.dataset }}Check the four required gauges and latest-run consistency for
+            {{ $labels.dataset }}.{{ else }}The latest successful scrape has no valid textfile
+            collector status.{{ end }}

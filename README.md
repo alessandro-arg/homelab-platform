@@ -95,6 +95,7 @@ The project currently provides:
 - Version-controlled `Homelab Overview` Grafana dashboard
 - Dedicated `nas-01 Overview` dashboard for NAS system, storage, network, and backup telemetry
 - Native Prometheus recording and alerting rules for NAS availability and backup telemetry
+- Dedicated `pve-01 Overview` dashboard and native Prometheus alerts for Proxmox and its backups
 - Automatic monitoring-stack deployment through the existing CI/CD workflow
 - Explicit Docker Compose network segmentation for application, data, monitoring, and test traffic
 - Reduced unnecessary container-to-container reachability
@@ -195,13 +196,16 @@ homelab-platform/
 │   ├── prometheus/
 │   │   ├── prometheus.yml
 │   │   ├── rules/
-│   │   │   └── nas-backup.yml
+│   │   │   ├── nas-backup.yml
+│   │   │   └── proxmox-backup.yml
 │   │   └── tests/
-│   │       └── nas-backup.test.yml
+│   │       ├── nas-backup.test.yml
+│   │       └── proxmox-backup.test.yml
 │   └── grafana/
 │       ├── dashboards/
 │       │   ├── homelab-overview.json
 │       │   ├── nas-01-overview.json
+│       │   ├── pve-01-overview.json
 │       │   └── vm-docker-01-overview.json
 │       └── provisioning/
 │           ├── dashboards/
@@ -681,13 +685,14 @@ The `/health` and `/metrics` endpoints are excluded from HTTP request statistics
 
 ```text
 cato local targets ────────┐
-vm-docker-01 exporters ────┼──> Prometheus on cato ───> Grafana on cato
-nas-01 Node Exporter ──────┘
+vm-docker-01 exporters ────┤
+nas-01 Node Exporter ──────┼──> Prometheus on cato ───> Grafana on cato
+pve-01 Node Exporter ──────┘
 ```
 
-The four cato monitoring containers run on the existing Compose monitoring network. Prometheus also scrapes two exporters on `vm-docker-01` and NAS Node Exporter at `192.168.188.11:9100` under the `nas-01-node` job. It scrapes targets and evaluates rules every 15 seconds.
+The four cato monitoring containers run on the existing Compose monitoring network. Prometheus has eight targets, including the native Node Exporter on `pve-01` at `192.168.188.10:9100` under the `pve-01-node` job. Prometheus scrapes targets and evaluates rules every 15 seconds.
 
-Prometheus and Grafana use persistent Docker volumes. Prometheus has `7d` time retention and a `1GB` size retention setting. See [Monitoring Architecture](docs/architecture.md#monitoring-architecture) for the scrape topology, storage behavior, and NAS alert rules.
+Prometheus and Grafana use persistent Docker volumes. Prometheus has `7d` time retention and a `1GB` size retention setting. See [Monitoring Architecture](docs/architecture.md#monitoring-architecture) for the scrape topology, storage behavior, and alert rules.
 
 ### Start Monitoring
 
@@ -724,7 +729,7 @@ node_exporter cato Docker monitoring network only
 cAdvisor      cato Docker monitoring network only
 ```
 
-The NAS exporter is a separate, restricted scrape endpoint for cato. Use Grafana on the trusted LAN or Prometheus through authorized access to cato when investigating NAS metrics.
+The NAS and Proxmox exporters provide restricted scrape endpoints for cato. Use Grafana on the trusted LAN or Prometheus through authorized access to cato when investigating their metrics.
 
 ### Grafana Dashboards
 
@@ -743,7 +748,9 @@ Grafana uses a provisioned Prometheus data source.
 
 [nas-01 Overview](monitoring/grafana/dashboards/nas-01-overview.json) contains 16 panels with 18 queries. It shows availability, uptime, CPU, memory, filesystem capacity and utilization, disk and network throughput, and backup and integrity-check freshness. It also shows the backup metrics file age and textfile collector status. Unavailable telemetry is shown as neutral **No data**.
 
-The dashboards are file-provisioned with UI updates disabled. After deployment, open `http://<raspberry-pi-lan-ip>:3000` from the trusted LAN and look for **nas-01 Overview** under **Dashboards** in the configured **Homelab** folder. Confirm the dashboard location, healthy values, and filesystem display names during [production acceptance](docs/roadmap.md#nas-monitoring-follow-up).
+[pve-01 Overview](monitoring/grafana/dashboards/pve-01-overview.json) shows Proxmox host resources and backup telemetry for **VM 100**, **VM 101**, and **Host configuration**. The filesystem panels cover the root and EFI mounts. Disk throughput covers the physical `nvme0n1` device and network throughput covers the physical `eno2` uplink. VM thin-pool capacity is outside the dashboard’s scope.
+
+The dashboards are file-provisioned with UI updates disabled. After deployment, open `http://<raspberry-pi-lan-ip>:3000` from the trusted LAN and look under **Dashboards** in the **Homelab** folder. Confirm the Proxmox dashboard and the existing dashboards during [production acceptance](docs/roadmap.md#proxmox-monitoring-follow-up).
 
 ### Monitoring Troubleshooting
 
@@ -769,19 +776,19 @@ ssh -N -o ExitOnForwardFailure=yes \
   -L 127.0.0.1:19090:127.0.0.1:9090 cato
 ```
 
-After deployment, the following API calls check readiness and show the NAS target, rule health, and active alerts. The JSON-filtering examples require `jq` on the machine where you run them.
+After deployment, the following API calls check readiness and show the NAS and Proxmox targets, rule health, and active alerts. The JSON-filtering examples require `jq` on the machine where you run them.
 
 ```bash
 prom=http://127.0.0.1:9090
 curl -fsS "$prom/-/ready"
 curl -fsS "$prom/api/v1/targets?state=active" |
-  jq '.data.activeTargets[] | select(.labels.job == "nas-01-node") |
+  jq '.data.activeTargets[] | select(.labels.job == "nas-01-node" or .labels.job == "pve-01-node") |
       {labels, health, lastScrape, lastError}'
 curl -fsS "$prom/api/v1/rules" |
-  jq '.data.groups[] | select(.name == "nas-backup") |
+  jq '.data.groups[] | select(.name == "nas-backup" or .name == "proxmox-backup") |
       .rules[] | {name, health, state, lastError}'
 curl -fsS "$prom/api/v1/alerts" |
-  jq '.data.alerts[] | select(.labels.job == "nas-01-node")'
+  jq '.data.alerts[] | select(.labels.job == "nas-01-node" or .labels.job == "pve-01-node")'
 ```
 
 Query `up` to see which configured targets are being scraped successfully.
@@ -790,15 +797,16 @@ Query `up` to see which configured targets are being scraped successfully.
 curl -fsSG "$prom/api/v1/query" --data-urlencode 'query=up'
 ```
 
-Prometheus is configured to scrape four targets on cato, two on the Docker VM, and one on the NAS.
+Prometheus is configured to scrape four targets on cato, two on the Docker VM, one on the NAS, and one on Proxmox.
 
 ```text
 cato            backend:8000, prometheus:9090, node_exporter:9100, cadvisor:8080
 vm-docker-01    192.168.188.21:9100, 192.168.188.21:8081
 nas-01          192.168.188.11:9100
+pve-01          192.168.188.10:9100
 ```
 
-A healthy scrape reports `up = 1`. The NAS rules also require the sample to be at most 60 seconds old. If the target is healthy and backup panels show **No data**, use these queries to compare the raw metrics with the recording-rule results.
+A healthy scrape reports `up = 1`. The NAS and Proxmox rules also require the sample to be at most 60 seconds old. If the NAS target is healthy and backup panels show **No data**, use these queries to compare the raw metrics with the recording-rule results.
 
 ```bash
 prom_query() {
@@ -813,6 +821,20 @@ prom_query '{__name__=~"nas:.*",job="nas-01-node"}'
 ```
 
 Check the collector status and file age first. With a clean collector and a file younger than 180 seconds, compare the raw event timestamps with the recorded ages. A missing recording points to a missing or invalid input, or to a sample from an earlier scrape. A valid overdue age concerns the last recorded success. The metrics contain no latest-attempt outcome. See [Native Prometheus Alerting](docs/architecture.md#native-prometheus-alerting) for the diagnostic conditions and hold durations.
+
+For Proxmox, compare the current scrape timestamp, collector state, raw gauges, and recordings.
+
+```bash
+prom_query 'timestamp(up{job="pve-01-node",instance="192.168.188.10:9100"})'
+prom_query 'node_textfile_scrape_error{job="pve-01-node",instance="192.168.188.10:9100"}'
+prom_query '{__name__=~"homelab_backup_last_.*",job="pve-01-node",instance="192.168.188.10:9100"}'
+prom_query 'timestamp(homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100"})'
+prom_query '{__name__=~"pve:.*",job="pve-01-node",instance="192.168.188.10:9100"}'
+```
+
+Expect four gauges for each of `vm-100`, `vm-101`, and `host-config`. Use `timestamp()` on each gauge separately to compare its sample timestamp with the scrape. Check for missing fields, invalid run status, and a reported success with missing or zero success timestamps. **Never recorded** represents a trusted zero historical success timestamp. Check time synchronization on both hosts if an event timestamp exceeds the scrape timestamp. The metrics files update when backups run, so an old modification time is expected between events.
+
+VM backup alerts use a rolling seven days since successful backup validation completed. The weekly start is Sunday at 04:30 Europe/Berlin. Daylight-saving changes and run duration can cause the threshold to be crossed before the next validation completes. Host configuration backups are change-based and their ages are informational. VM validation is VMA archive verification, and host configuration validation is a full Restic repository integrity check. A successful restore requires its own test. [Proxmox backup telemetry](docs/architecture.md#proxmox-backup-telemetry)
 
 ### Monitoring Validation
 
@@ -841,11 +863,13 @@ For the Prometheus checks on Fedora with SELinux, use Bash to create and validat
 
   promtool_docker check config /etc/prometheus/prometheus.yml
   promtool_docker check rules /etc/prometheus/rules/nas-backup.yml
+  promtool_docker check rules /etc/prometheus/rules/proxmox-backup.yml
   promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
+  promtool_docker test rules /etc/prometheus/tests/proxmox-backup.test.yml
 )
 ```
 
-The container user override and private SELinux label apply only to the disposable validation environment. The repository and production mounts keep their existing settings. The Ubuntu GitHub Actions runner uses the repository directory as a read-only bind mount and the image's default user. Both workflows use `prom/prometheus:v3.13.1` and network-isolated validation containers. The [permanent rule tests](monitoring/prometheus/tests/nas-backup.test.yml) use synthetic samples and require no private NAS access.
+The container user override and private SELinux label apply only to the disposable validation environment. The repository and production mounts keep their existing settings. The Ubuntu GitHub Actions runner uses the repository directory as a read-only bind mount and the image's default user. Both workflows use `prom/prometheus:v3.13.1` and network-isolated validation containers. Both permanent suites use synthetic samples and run without production exporter access. [NAS tests](monitoring/prometheus/tests/nas-backup.test.yml) · [Proxmox tests](monitoring/prometheus/tests/proxmox-backup.test.yml)
 
 ## Local Development
 

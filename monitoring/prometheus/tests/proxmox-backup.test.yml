@@ -1,0 +1,1129 @@
+rule_files:
+  - ../rules/proxmox-backup.yml
+evaluation_interval: 15s
+tests:
+
+  - name: healthy_target_and_three_datasets_with_old_event_files
+    start_timestamp: &start 1700000000
+    interval: &interval 15s
+    input_series:
+      - series: &raw_up 'up{job="pve-01-node",instance="192.168.188.10:9100"}'
+        values: '1x36'
+      - series: &raw_collector 'node_textfile_scrape_error{job="pve-01-node",instance="192.168.188.10:9100"}'
+        values: '0x36'
+      - series: &vm_100_backup 'homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+        values: '1699999700x36'
+      - series: &vm_100_check 'homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+        values: '1699999730x36'
+      - series: &vm_100_status 'homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+        values: '1x36'
+      - series: &vm_100_run 'homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+        values: '1699999760x36'
+      - series: &vm_101_backup 'homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+        values: '1699999700x36'
+      - series: &vm_101_check 'homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+        values: '1699999730x36'
+      - series: &vm_101_status 'homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+        values: '1x36'
+      - series: &vm_101_run 'homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+        values: '1699999760x36'
+      - series: &host_config_backup 'homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+        values: '1690000000x36'
+      - series: &host_config_check 'homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+        values: '1690000120x36'
+      - series: &host_config_status 'homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+        values: '1x36'
+      - series: &host_config_run 'homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+        values: '1690000000x36'
+      - series: 'node_textfile_mtime_seconds{job="pve-01-node",instance="192.168.188.10:9100",file="/var/lib/homelab-metrics/restic-proxmox-vm-100.prom"}'
+        values: '1690000000x36'
+      - series: 'node_textfile_mtime_seconds{job="pve-01-node",instance="192.168.188.10:9100",file="/var/lib/homelab-metrics/restic-proxmox-vm-101.prom"}'
+        values: '1690000000x36'
+      - series: 'node_textfile_mtime_seconds{job="pve-01-node",instance="192.168.188.10:9100",file="/var/lib/homelab-metrics/restic-proxmox-host-config.prom"}'
+        values: '1690000000x36'
+    promql_expr_test:
+      - expr: 'pve:successful_scrape_timestamp_seconds'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'pve:successful_scrape_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100"}'
+            value: 1700000360
+      - expr: 'pve:textfile_collector_status'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'pve:textfile_collector_status{job="pve-01-node",instance="192.168.188.10:9100"}'
+            value: 0
+      - expr: 'count by (dataset) ({__name__=~"pve:backup_.*"})'
+        eval_time: 6m
+        exp_samples:
+          - labels: '{dataset="vm-100"}'
+            value: 4
+          - labels: '{dataset="vm-101"}'
+            value: 4
+          - labels: '{dataset="host-config"}'
+            value: 4
+      - expr: 'pve:expected_backup_dataset'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'pve:expected_backup_dataset{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1
+          - labels: 'pve:expected_backup_dataset{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1
+          - labels: 'pve:expected_backup_dataset{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 1
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699999700
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699999730
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699999760
+      - expr: '{__name__=~"pve:backup_.*",dataset="host-config"}'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 1690000000
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 1690000120
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 1
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 1690000000
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 6m
+        exp_samples: []
+
+  - name: expected_target_absent_with_another_healthy_instance
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_collector
+        values: '0x36'
+      - series: *vm_100_backup
+        values: '1699999700x36'
+      - series: *vm_100_check
+        values: '1699999730x36'
+      - series: *vm_100_status
+        values: '1x36'
+      - series: *vm_100_run
+        values: '1699999760x36'
+      - series: *vm_101_backup
+        values: '1699999700x36'
+      - series: *vm_101_check
+        values: '1699999730x36'
+      - series: *vm_101_status
+        values: '1x36'
+      - series: *vm_101_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_check
+        values: '1699999730x36'
+      - series: *host_config_status
+        values: '1x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+      - series: 'up{job="pve-01-node",instance="192.168.188.99:9100"}'
+        values: '1x36'
+      - series: 'up{job="nas-01-node",instance="192.168.188.10:9100"}'
+        values: '1x36'
+    promql_expr_test:
+      - expr: 'pve:successful_scrape_timestamp_seconds'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'pve:expected_backup_dataset'
+        eval_time: 2m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 1m45s
+        exp_samples:
+          - labels: '{alertname="ProxmoxUnavailable",alertstate="pending"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ProxmoxUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: critical
+            exp_annotations:
+              summary: Proxmox exporter unavailable on pve-01
+              description: No successful scrape sample at most 60 seconds old for 192.168.188.10:9100.
+
+  - name: failed_scrape_becomes_absent_and_suppresses_existing_alerts
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x23 0 stale _x10 1'
+      - series: *raw_collector
+        values: '0x36'
+      - series: *vm_100_backup
+        values: '1699395000x36'
+      - series: *vm_100_check
+        values: '1699999730x36'
+      - series: *vm_100_status
+        values: '0x35 1'
+      - series: *vm_100_run
+        values: '1699999900x35 1700000540'
+      - series: *vm_101_backup
+        values: '1699999700x36'
+      - series: *vm_101_check
+        values: 'stale _x35'
+      - series: *vm_101_status
+        values: '1x36'
+      - series: *vm_101_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_check
+        values: '1699999730x36'
+      - series: *host_config_status
+        values: '1x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+    promql_expr_test:
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 5m45s
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="firing",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="firing",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing",dataset="vm-101"}'
+            value: 1
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 6m
+        exp_samples:
+          - labels: '{alertname="ProxmoxUnavailable",alertstate="pending"}'
+            value: 1
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 6m15s
+        exp_samples:
+          - labels: '{alertname="ProxmoxUnavailable",alertstate="pending"}'
+            value: 1
+      - expr: 'pve:textfile_collector_status'
+        eval_time: 6m15s
+        exp_samples: []
+      - expr: '{__name__=~"pve:backup_.*"}'
+        eval_time: 6m15s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 8m45s
+        exp_samples:
+          - labels: '{alertname="ProxmoxUnavailable",alertstate="firing"}'
+            value: 1
+      - expr: 'pve:successful_scrape_timestamp_seconds'
+        eval_time: 9m
+        exp_samples:
+          - labels: 'pve:successful_scrape_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100"}'
+            value: 1700000540
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 9m
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="pending",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="pending",dataset="vm-101"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ProxmoxUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: critical
+            exp_annotations:
+              summary: Proxmox exporter unavailable on pve-01
+              description: No successful scrape sample at most 60 seconds old for 192.168.188.10:9100.
+
+  - name: scrape_age_boundary_without_stale_markers
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1'
+      - series: *raw_collector
+        values: '0'
+      - series: *vm_100_backup
+        values: '1699999700'
+      - series: *vm_100_check
+        values: '1699999700'
+      - series: *vm_100_status
+        values: '1'
+      - series: *vm_100_run
+        values: '1699999700'
+      - series: *vm_101_backup
+        values: '1699999700'
+      - series: *vm_101_check
+        values: '1699999700'
+      - series: *vm_101_status
+        values: '1'
+      - series: *vm_101_run
+        values: '1699999700'
+      - series: *host_config_backup
+        values: '1699999700'
+      - series: *host_config_check
+        values: '1699999700'
+      - series: *host_config_status
+        values: '1'
+      - series: *host_config_run
+        values: '1699999700'
+    promql_expr_test:
+      - expr: 'pve:successful_scrape_timestamp_seconds'
+        eval_time: 1m
+        exp_samples:
+          - labels: 'pve:successful_scrape_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100"}'
+            value: 1700000000
+      - expr: 'pve:backup_last_success_timestamp_seconds{dataset="vm-100"}'
+        eval_time: 1m
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699999700
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'pve:successful_scrape_timestamp_seconds'
+        eval_time: 1m15s
+        exp_samples: []
+      - expr: 'pve:backup_last_success_timestamp_seconds{dataset="vm-100"}'
+        eval_time: 1m15s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 1m15s
+        exp_samples:
+          - labels: '{alertname="ProxmoxUnavailable",alertstate="pending"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ProxmoxUnavailable
+        exp_alerts: []
+      - eval_time: 3m15s
+        alertname: ProxmoxUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: critical
+            exp_annotations:
+              summary: Proxmox exporter unavailable on pve-01
+              description: No successful scrape sample at most 60 seconds old for 192.168.188.10:9100.
+
+  - name: raw_samples_from_previous_scrapes_and_stable_missing_identity
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x36'
+      - series: *raw_collector
+        values: '0x36'
+      - series: *vm_100_backup
+        values: '1699999700 _x3 1699999700x31'
+      - series: *vm_100_check
+        values: '1699999730x3 _x4 1699999730x27'
+      - series: *vm_100_status
+        values: '1x7 _x4 1x23'
+      - series: *vm_100_run
+        values: '1699999760x11 _x4 1699999760x19'
+      - series: *vm_101_backup
+        values: '1699999700x36'
+      - series: *vm_101_check
+        values: '1699999730x36'
+      - series: *vm_101_status
+        values: '1x36'
+      - series: *vm_101_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_check
+        values: '1699999730x36'
+      - series: *host_config_status
+        values: '1x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+    promql_expr_test:
+      - expr: 'count(homelab_backup_last_success_timestamp_seconds{dataset="vm-100"})'
+        eval_time: 15s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: 'pve:backup_last_success_timestamp_seconds{dataset="vm-100"}'
+        eval_time: 15s
+        exp_samples: []
+      - expr: 'count(homelab_backup_last_check_success_timestamp_seconds{dataset="vm-100"})'
+        eval_time: 1m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: 'pve:backup_last_check_success_timestamp_seconds{dataset="vm-100"}'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count(homelab_backup_last_run_success{dataset="vm-100"})'
+        eval_time: 2m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: 'pve:backup_last_run_success{dataset="vm-100"}'
+        eval_time: 2m
+        exp_samples: []
+      - expr: 'count(homelab_backup_last_run_timestamp_seconds{dataset="vm-100"})'
+        eval_time: 3m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: 'pve:backup_last_run_timestamp_seconds{dataset="vm-100"}'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 2m
+        exp_samples:
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="pending",dataset="vm-100"}'
+            value: 1
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 4m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 2m15s
+        alertname: ProxmoxBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: vm-100
+            exp_annotations:
+              summary: Proxmox backup telemetry missing or invalid on pve-01
+              description: Check the four required gauges and latest-run consistency for vm-100.
+      - eval_time: 3m
+        alertname: ProxmoxBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: vm-100
+            exp_annotations:
+              summary: Proxmox backup telemetry missing or invalid on pve-01
+              description: Check the four required gauges and latest-run consistency for vm-100.
+
+  - name: vm_100_at_exact_seven_day_threshold_then_recovers
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x36'
+      - series: *raw_collector
+        values: '0x36'
+      - series: *vm_100_backup
+        values: '1699395216 1699395215x20 1700000310x14'
+      - series: *vm_100_check
+        values: '1699395230x20 1700000310x15'
+      - series: *vm_100_status
+        values: '1x36'
+      - series: *vm_100_run
+        values: '1699395250x20 1700000315x15'
+      - series: *vm_101_backup
+        values: '1699999700x36'
+      - series: *vm_101_check
+        values: '1699999730x36'
+      - series: *vm_101_status
+        values: '1x36'
+      - series: *vm_101_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_check
+        values: '1699999730x36'
+      - series: *host_config_status
+        values: '1x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+    promql_expr_test:
+      - expr: 'pve:backup_last_success_timestamp_seconds{dataset="vm-100"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699395216
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 0s
+        exp_samples: []
+      - expr: 'time() - pve:backup_last_success_timestamp_seconds{dataset="vm-100"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: '{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 604800
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 15s
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="pending",dataset="vm-100"}'
+            value: 1
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 5m30s
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ProxmoxVMBackupOverdue
+        exp_alerts: []
+      - eval_time: 5m15s
+        alertname: ProxmoxVMBackupOverdue
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: vm-100
+            exp_annotations:
+              summary: Proxmox backup overdue for vm-100 on pve-01
+              description: The last validated backup is at least seven days old or no successful backup has been recorded.
+
+  - name: vm_101_overdue_independently
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x36'
+      - series: *raw_collector
+        values: '0x36'
+      - series: *vm_100_backup
+        values: '1699999700x36'
+      - series: *vm_100_check
+        values: '1699999730x36'
+      - series: *vm_100_status
+        values: '1x36'
+      - series: *vm_100_run
+        values: '1699999760x36'
+      - series: *vm_101_backup
+        values: '1699395100x36'
+      - series: *vm_101_check
+        values: '1699999730x36'
+      - series: *vm_101_status
+        values: '1x36'
+      - series: *vm_101_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_check
+        values: '1699999730x36'
+      - series: *host_config_status
+        values: '1x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+    promql_expr_test:
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 5m
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="firing",dataset="vm-101"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ProxmoxVMBackupOverdue
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: vm-101
+            exp_annotations:
+              summary: Proxmox backup overdue for vm-101 on pve-01
+              description: The last validated backup is at least seven days old or no successful backup has been recorded.
+
+  - name: expected_dataset_and_individual_metric_missing
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x36'
+      - series: *raw_collector
+        values: '0x36'
+      - series: *vm_100_backup
+        values: '1699999700x36'
+      - series: *vm_100_check
+        values: '1699999730x36'
+      - series: *vm_100_status
+        values: '1x36'
+      - series: *vm_100_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_status
+        values: '1x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+      - series: 'homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="unexpected"}'
+        values: '1699999730x36'
+      - series: 'homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.99:9100",dataset="host-config"}'
+        values: '1699999730x36'
+    promql_expr_test:
+      - expr: 'pve:expected_backup_dataset{dataset="vm-101"}'
+        eval_time: 2m
+        exp_samples:
+          - labels: 'pve:expected_backup_dataset{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-101"}'
+        eval_time: 2m
+        exp_samples: []
+      - expr: '{__name__=~"pve:backup_.*",dataset="host-config"}'
+        eval_time: 2m
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 1699999700
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 1
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 1699999760
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 6m
+        exp_samples:
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing",dataset="vm-101"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing",dataset="host-config"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ProxmoxBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: vm-101
+            exp_annotations:
+              summary: Proxmox backup telemetry missing or invalid on pve-01
+              description: Check the four required gauges and latest-run consistency for vm-101.
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: host-config
+            exp_annotations:
+              summary: Proxmox backup telemetry missing or invalid on pve-01
+              description: Check the four required gauges and latest-run consistency for host-config.
+
+  - name: invalid_statuses_and_event_timestamps
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x2 _ 1x32'
+      - series: *raw_collector
+        values: '0x2 _ 0x32'
+      - series: *vm_100_backup
+        values: '-1 +Inf 1700000035 _ 1699999700x32'
+      - series: *vm_100_check
+        values: 'NaN -Inf +Inf 1700000046 1699999730x32'
+      - series: *vm_100_status
+        values: '2 -1 NaN +Inf -Inf 1x31'
+      - series: *vm_100_run
+        values: '0 NaN -10 +Inf 1700000061 1699999760x31'
+      - series: *vm_101_backup
+        values: '1699999700x36'
+      - series: *vm_101_check
+        values: '1699999730x36'
+      - series: *vm_101_status
+        values: '0x36'
+      - series: *vm_101_run
+        values: '0x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_check
+        values: '1699999730x36'
+      - series: *host_config_status
+        values: '1x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+    promql_expr_test:
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
+        eval_time: 15s
+        exp_samples: []
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
+        eval_time: 30s
+        exp_samples: []
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
+        eval_time: 45s
+        exp_samples: []
+      - expr: 'time()'
+        eval_time: 45s
+        exp_samples:
+          - labels: '{}'
+            value: 1700000045
+      - expr: 'pve:successful_scrape_timestamp_seconds'
+        eval_time: 45s
+        exp_samples:
+          - labels: 'pve:successful_scrape_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100"}'
+            value: 1700000030
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
+        eval_time: 1m
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699999700
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699999730
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 1m
+        exp_samples:
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="pending",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="pending",dataset="vm-101"}'
+            value: 1
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 2m
+        exp_samples:
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing",dataset="vm-101"}'
+            value: 1
+
+  - name: zero_historical_timestamps_and_contradictory_reported_success
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x36'
+      - series: *raw_collector
+        values: '0x36'
+      - series: *vm_100_backup
+        values: '0x36'
+      - series: *vm_100_check
+        values: '1699999730x36'
+      - series: *vm_100_status
+        values: '1x36'
+      - series: *vm_100_run
+        values: '1699999760x36'
+      - series: *vm_101_backup
+        values: '1699999700x36'
+      - series: *vm_101_check
+        values: '0x36'
+      - series: *vm_101_status
+        values: '1x36'
+      - series: *vm_101_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '0x36'
+      - series: *host_config_check
+        values: '0x36'
+      - series: *host_config_status
+        values: '0x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+    promql_expr_test:
+      - expr: 'pve:backup_last_success_timestamp_seconds{dataset="vm-100"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 0
+      - expr: 'pve:backup_last_check_success_timestamp_seconds{dataset="vm-101"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 0
+      - expr: '{__name__=~"pve:backup_.*",dataset="host-config"}'
+        eval_time: 1m
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 0
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 0
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 0
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
+            value: 1699999760
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 6m
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="firing",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="firing",dataset="host-config"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing",dataset="vm-101"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ProxmoxBackupFailed
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: host-config
+            exp_annotations:
+              summary: Proxmox backup failed for host-config on pve-01
+              description: The latest recorded run failed. Check the backup logs for this dataset.
+      - eval_time: 2m
+        alertname: ProxmoxBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: vm-100
+            exp_annotations:
+              summary: Proxmox backup telemetry missing or invalid on pve-01
+              description: Check the four required gauges and latest-run consistency for vm-100.
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: vm-101
+            exp_annotations:
+              summary: Proxmox backup telemetry missing or invalid on pve-01
+              description: Check the four required gauges and latest-run consistency for vm-101.
+      - eval_time: 5m
+        alertname: ProxmoxVMBackupOverdue
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: vm-100
+            exp_annotations:
+              summary: Proxmox backup overdue for vm-100 on pve-01
+              description: The last validated backup is at least seven days old or no successful backup has been recorded.
+
+  - name: failed_run_keeps_old_success_and_can_coexist_with_overdue_or_incomplete_telemetry
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x36'
+      - series: *raw_collector
+        values: '0x36'
+      - series: *vm_100_backup
+        values: '1699395100x21 1700000315x14'
+      - series: *vm_100_check
+        values: '1699395150x21 1700000305x14'
+      - series: *vm_100_status
+        values: '1 0x20 1x14'
+      - series: *vm_100_run
+        values: '1699395130 1700000015x20 1700000320x14'
+      - series: *vm_101_backup
+        values: '1699999700x36'
+      - series: *vm_101_check
+        values: '1699999730x36'
+      - series: *vm_101_status
+        values: '1x36'
+      - series: *vm_101_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_status
+        values: '0x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+    promql_expr_test:
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699395100
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699395150
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699395130
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699395100
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699395150
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 0
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1700000015
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-101"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1699999700
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1699999730
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1699999760
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-101"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1699999700
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1699999730
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1699999760
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-101"}'
+        eval_time: 5m30s
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1699999700
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1699999730
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
+            value: 1699999760
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 5m
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="firing",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="firing",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="firing",dataset="host-config"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing",dataset="host-config"}'
+            value: 1
+      - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
+        eval_time: 5m30s
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1700000315
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1700000305
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1700000320
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 5m30s
+        exp_samples:
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="firing",dataset="host-config"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing",dataset="host-config"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ProxmoxBackupFailed
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: host-config
+            exp_annotations:
+              summary: Proxmox backup failed for host-config on pve-01
+              description: The latest recorded run failed. Check the backup logs for this dataset.
+      - eval_time: 1m15s
+        alertname: ProxmoxBackupFailed
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: vm-100
+            exp_annotations:
+              summary: Proxmox backup failed for vm-100 on pve-01
+              description: The latest recorded run failed. Check the backup logs for this dataset.
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: host-config
+            exp_annotations:
+              summary: Proxmox backup failed for host-config on pve-01
+              description: The latest recorded run failed. Check the backup logs for this dataset.
+
+  - name: collector_error_suppresses_dataset_alerts_and_missing_fields
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x36'
+      - series: *raw_collector
+        values: '0x8 1x22 0x4'
+      - series: *vm_100_backup
+        values: '1699395100x36'
+      - series: *vm_100_status
+        values: '0x36'
+      - series: *vm_100_run
+        values: '1699999760x36'
+      - series: *vm_101_backup
+        values: '1699999700x36'
+      - series: *vm_101_check
+        values: '1699999730x36'
+      - series: *vm_101_status
+        values: '1x36'
+      - series: *vm_101_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_check
+        values: '1699999730x36'
+      - series: *host_config_status
+        values: '1x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+    promql_expr_test:
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 2m
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="pending",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="firing",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing",dataset="vm-100"}'
+            value: 1
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 2m15s
+        exp_samples:
+          - labels: '{alertname="ProxmoxTextfileCollectorError",alertstate="pending"}'
+            value: 1
+      - expr: 'pve:textfile_collector_status'
+        eval_time: 2m15s
+        exp_samples:
+          - labels: 'pve:textfile_collector_status{job="pve-01-node",instance="192.168.188.10:9100"}'
+            value: 1
+      - expr: 'pve:expected_backup_dataset'
+        eval_time: 2m15s
+        exp_samples: []
+      - expr: '{__name__=~"pve:backup_.*"}'
+        eval_time: 2m15s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 8m
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="pending",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="pending",dataset="vm-100"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="pending",dataset="vm-100"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ProxmoxTextfileCollectorError
+        exp_alerts: []
+      - eval_time: 3m15s
+        alertname: ProxmoxTextfileCollectorError
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+            exp_annotations:
+              summary: Proxmox textfile collector reports an error on pve-01
+              description: Node Exporter reports an error reading or parsing its textfiles on 192.168.188.10:9100.
+
+  - name: missing_invalid_and_previous_scrape_collector_share_target_identity
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x36'
+      - series: *raw_collector
+        values: '0 _ 2 -1 NaN +Inf -Inf stale _x3 0x25'
+      - series: *vm_100_backup
+        values: '1699999700x36'
+      - series: *vm_100_check
+        values: '1699999730x36'
+      - series: *vm_100_status
+        values: '0x36'
+      - series: *vm_100_run
+        values: '1699999760x36'
+      - series: *vm_101_backup
+        values: '1699999700x36'
+      - series: *vm_101_check
+        values: '1699999730x36'
+      - series: *vm_101_status
+        values: '1x36'
+      - series: *vm_101_run
+        values: '1699999760x36'
+      - series: *host_config_backup
+        values: '1699999700x36'
+      - series: *host_config_check
+        values: '1699999730x36'
+      - series: *host_config_status
+        values: '1x36'
+      - series: *host_config_run
+        values: '1699999760x36'
+    promql_expr_test:
+      - expr: 'pve:textfile_collector_status'
+        eval_time: 15s
+        exp_samples: []
+      - expr: 'pve:expected_backup_dataset'
+        eval_time: 15s
+        exp_samples: []
+      - expr: 'pve:textfile_collector_status'
+        eval_time: 30s
+        exp_samples: []
+      - expr: 'pve:expected_backup_dataset'
+        eval_time: 30s
+        exp_samples: []
+      - expr: 'pve:textfile_collector_status'
+        eval_time: 1m45s
+        exp_samples: []
+      - expr: 'pve:expected_backup_dataset'
+        eval_time: 1m45s
+        exp_samples: []
+      - expr: 'pve:textfile_collector_status'
+        eval_time: 2m15s
+        exp_samples: []
+      - expr: 'pve:expected_backup_dataset'
+        eval_time: 2m15s
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 2m
+        exp_samples:
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="pending"}'
+            value: 1
+      - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 2m45s
+        exp_samples:
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="pending",dataset="vm-100"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 2m15s
+        alertname: ProxmoxBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+            exp_annotations:
+              summary: Proxmox backup telemetry missing or invalid on pve-01
+              description: The latest successful scrape has no valid textfile collector status.
