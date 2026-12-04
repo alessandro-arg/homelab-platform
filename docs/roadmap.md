@@ -503,14 +503,30 @@ The integration is complete. Automated notification delivery remains future work
 
 The platform adds native monitoring of `pve-01` as its eighth Prometheus target, seven recordings and five alerts in the `proxmox-backup` group, and the provisioned `pve-01 Overview` dashboard. Permanent synthetic tests run alongside the NAS suite in CI. The dashboard covers the Proxmox host and all three backup datasets. [Monitoring architecture](architecture.md#proxmox-backup-telemetry) · [Local validation](../README.md#monitoring-validation)
 
-#### Production Acceptance
+#### Production Acceptance — **Completed**
 
-- [ ] Pass GitHub Actions validation for the Proxmox integration.
-- [ ] Deploy through the existing CI/CD workflow.
-- [ ] Verify all eight live targets, the twelve Proxmox backup gauges, and a clean collector on cato.
-- [ ] Verify the Proxmox recordings and healthy rule evaluation, and review any active alerts against the live telemetry.
-- [ ] Verify `pve-01 Overview` in the **Homelab** folder, including filesystem display names and the physical disk and uplink graphs.
-- [ ] Verify `Homelab Overview`, `vm-docker-01 Overview`, and `nas-01 Overview` continue working.
+- [x] Pass GitHub Actions validation for the Proxmox integration.
+- [x] Deploy through the existing CI/CD workflow.
+- [x] Verify all eight live targets, the twelve Proxmox backup gauges, and a clean collector on cato.
+- [x] Verify the Proxmox recordings and healthy rule evaluation, and review any active alerts against the live telemetry.
+- [x] Verify `pve-01 Overview` in the **Homelab** folder, including filesystem display names and the physical disk and uplink graphs.
+- [x] Verify `Homelab Overview`, `vm-docker-01 Overview`, and `nas-01 Overview` continue working.
+
+Production acceptance was completed on December 4, 2026, following the successful deployment of PR #51 (`16be82a`).
+
+Production verification confirmed:
+
+- All eight Prometheus scrape targets are healthy without scrape errors.
+- All twelve Proxmox backup gauges and seventeen recording time series are present.
+- All three backup datasets report successful runs and successful validation.
+- All twelve Proxmox rules and eleven existing NAS rules evaluate successfully.
+- All eleven alerting rules are inactive, with no active alerts.
+- All four provisioned Grafana dashboards were manually verified.
+- Application health, Prometheus readiness, and backend dependency compatibility checks passed.
+
+During CI validation, an upstream dependency compatibility issue between FastAPI and OpenTelemetry was identified and resolved by pinning the previously verified compatible versions. All subsequent CI checks and production deployment succeeded.
+
+The Proxmox monitoring integration is complete. Automated notification delivery, Fedora pull-backup monitoring, Proxmox thin-pool capacity monitoring, and comprehensive backend dependency locking remain outside the scope of this integration.
 
 ## Phase 7: Frontend Application UI - **Completed**
 
