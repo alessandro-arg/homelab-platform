@@ -499,6 +499,19 @@ All three provisioned Grafana dashboards were verified successfully, including t
 
 The integration is complete. Automated notification delivery remains future work.
 
+### Proxmox Monitoring Follow-up
+
+The platform adds native monitoring of `pve-01` as its eighth Prometheus target, seven recordings and five alerts in the `proxmox-backup` group, and the provisioned `pve-01 Overview` dashboard. Permanent synthetic tests run alongside the NAS suite in CI. The dashboard covers the Proxmox host and all three backup datasets. [Monitoring architecture](architecture.md#proxmox-backup-telemetry) · [Local validation](../README.md#monitoring-validation)
+
+#### Production Acceptance
+
+- [ ] Pass GitHub Actions validation for the Proxmox integration.
+- [ ] Deploy through the existing CI/CD workflow.
+- [ ] Verify all eight live targets, the twelve Proxmox backup gauges, and a clean collector on cato.
+- [ ] Verify the Proxmox recordings and healthy rule evaluation, and review any active alerts against the live telemetry.
+- [ ] Verify `pve-01 Overview` in the **Homelab** folder, including filesystem display names and the physical disk and uplink graphs.
+- [ ] Verify `Homelab Overview`, `vm-docker-01 Overview`, and `nas-01 Overview` continue working.
+
 ## Phase 7: Frontend Application UI - **Completed**
 
 ### Goal

@@ -1,0 +1,2273 @@
+{
+  "apiVersion": "dashboard.grafana.app/v2",
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "pve-01-overview"
+  },
+  "spec": {
+    "annotations": [],
+    "cursorSync": "Off",
+    "description": "Proxmox host resources and backup telemetry for VM 100, VM 101, and host configuration.",
+    "editable": true,
+    "elements": {
+      "panel-1": {
+        "kind": "Panel",
+        "spec": {
+          "id": 1,
+          "title": "Host Availability",
+          "description": "Result of the latest Prometheus scrape of pve-01. No data means the scrape is missing or more than 60 seconds old.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}\n  and on(job, instance) (time() - timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) <= 60)\n)\nor on() vector(-1)",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "__auto"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "0": {
+                          "text": "Scrape failed",
+                          "color": "red",
+                          "index": 0
+                        },
+                        "1": {
+                          "text": "Scrape OK",
+                          "color": "green",
+                          "index": 1
+                        },
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-2": {
+        "kind": "Panel",
+        "spec": {
+          "id": 2,
+          "title": "System Uptime",
+          "description": "Elapsed time since pve-01 booted, shown while the exporter is available.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(time() - ((node_boot_time_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} > 0) <= time()))\nand on(job, instance) (\n  (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n  and on(job, instance) (time() - timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) <= 60)\n)",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "__auto"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dtdurations",
+                  "noValue": "No data",
+                  "decimals": 0
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-3": {
+        "kind": "Panel",
+        "spec": {
+          "id": 3,
+          "title": "CPU Utilization",
+          "description": "Percentage of non-idle CPU time, averaged across logical CPUs over five minutes.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(100 * (1 - avg by (job, instance) (\n  rate(node_cpu_seconds_total{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mode=\"idle\"}[5m])\n)))\nand on(job, instance) (\n  (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n  and on(job, instance) (time() - timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) <= 60)\n)",
+                        "instant": false,
+                        "range": true,
+                        "legendFormat": "pve-01"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "none",
+                  "hideZeros": false
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "noValue": "No data",
+                  "min": 0,
+                  "max": 100,
+                  "decimals": 1,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineInterpolation": "linear",
+                    "lineWidth": 2,
+                    "fillOpacity": 10,
+                    "spanNulls": false,
+                    "showPoints": "never",
+                    "stacking": {
+                      "mode": "none",
+                      "group": "A"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "line"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-4": {
+        "kind": "Panel",
+        "spec": {
+          "id": 4,
+          "title": "Memory Utilization",
+          "description": "Percentage of system memory in use, based on the kernel’s available memory estimate.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(100 * (1 - (\n  node_memory_MemAvailable_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} /\n  (node_memory_MemTotal_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} > 0)\n)))\nand on(job, instance) (\n  (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n  and on(job, instance) (time() - timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) <= 60)\n)",
+                        "instant": false,
+                        "range": true,
+                        "legendFormat": "pve-01"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "none",
+                  "hideZeros": false
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "noValue": "No data",
+                  "min": 0,
+                  "max": 100,
+                  "decimals": 1,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineInterpolation": "linear",
+                    "lineWidth": 2,
+                    "fillOpacity": 10,
+                    "spanNulls": false,
+                    "showPoints": "never",
+                    "stacking": {
+                      "mode": "none",
+                      "group": "A"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "line"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-5": {
+        "kind": "Panel",
+        "spec": {
+          "id": 5,
+          "title": "Load Average",
+          "description": "System load averaged over 1, 5, and 15 minutes.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "node_load1{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}\nand on (job, instance) (\n  timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n  and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n)",
+                        "legendFormat": "1m",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "node_load5{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}\nand on (job, instance) (\n  timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n  and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n)",
+                        "instant": false,
+                        "legendFormat": "5m",
+                        "range": true
+                      }
+                    },
+                    "refId": "B",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "node_load15{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}\nand on (job, instance) (\n  timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n  and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n)",
+                        "instant": false,
+                        "legendFormat": "15m",
+                        "range": true
+                      }
+                    },
+                    "refId": "C",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "annotations": {
+                  "clustering": -1,
+                  "multiLane": false
+                },
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "enableFacetedFilter": false,
+                  "overflow": "ellipsis",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 2,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "never",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  },
+                  "noValue": "No data"
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-6": {
+        "kind": "Panel",
+        "spec": {
+          "id": 6,
+          "title": "Filesystem Capacity",
+          "description": "Total capacity of the root filesystem and EFI system partition. VM thin-pool capacity is outside this panel’s scope.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    node_filesystem_size_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/\",device=\"/dev/mapper/pve-root\",fstype=\"ext4\"}\n    or node_filesystem_size_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/boot/efi\",device=\"/dev/nvme0n1p2\",fstype=\"vfat\"}\n  ) > 0\n)\nand on (job, instance) (\n  timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n  and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n)",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{mountpoint}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "vertical",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "bytes",
+                  "noValue": "No data",
+                  "decimals": 1
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "/"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Root Filesystem"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "/boot/efi"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "EFI System Partition"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-7": {
+        "kind": "Panel",
+        "spec": {
+          "id": 7,
+          "title": "Filesystem Used",
+          "description": "Filesystem size minus free space. Reserved but unused space is not counted as used. VM thin-pool capacity is outside this panel’s scope.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (\n      node_filesystem_size_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/\",device=\"/dev/mapper/pve-root\",fstype=\"ext4\"}\n      or node_filesystem_size_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/boot/efi\",device=\"/dev/nvme0n1p2\",fstype=\"vfat\"}\n    ) > 0\n  ) - (\n    node_filesystem_free_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/\",device=\"/dev/mapper/pve-root\",fstype=\"ext4\"}\n    or node_filesystem_free_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/boot/efi\",device=\"/dev/nvme0n1p2\",fstype=\"vfat\"}\n  )\n)\nand on (job, instance) (\n  timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n  and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n)",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{mountpoint}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "vertical",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "bytes",
+                  "noValue": "No data",
+                  "decimals": 1
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "/"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Root Filesystem"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "/boot/efi"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "EFI System Partition"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-8": {
+        "kind": "Panel",
+        "spec": {
+          "id": 8,
+          "title": "Filesystem Available",
+          "description": "Filesystem space available to unprivileged users. VM thin-pool capacity is outside this panel’s scope.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    node_filesystem_avail_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/\",device=\"/dev/mapper/pve-root\",fstype=\"ext4\"}\n    or node_filesystem_avail_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/boot/efi\",device=\"/dev/nvme0n1p2\",fstype=\"vfat\"}\n  ) and (\n    (\n      node_filesystem_size_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/\",device=\"/dev/mapper/pve-root\",fstype=\"ext4\"}\n      or node_filesystem_size_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/boot/efi\",device=\"/dev/nvme0n1p2\",fstype=\"vfat\"}\n    ) > 0\n  )\n)\nand on (job, instance) (\n  timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n  and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n)",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{mountpoint}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "vertical",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "bytes",
+                  "noValue": "No data",
+                  "decimals": 1
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "/"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Root Filesystem"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "/boot/efi"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "EFI System Partition"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-9": {
+        "kind": "Panel",
+        "spec": {
+          "id": 9,
+          "title": "Filesystem Utilization",
+          "description": "Percentage of filesystem capacity unavailable to unprivileged users. VM thin-pool capacity is outside this panel’s scope.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  100 * (1 - ((\n    node_filesystem_avail_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/\",device=\"/dev/mapper/pve-root\",fstype=\"ext4\"}\n    or node_filesystem_avail_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/boot/efi\",device=\"/dev/nvme0n1p2\",fstype=\"vfat\"}\n  ) / (\n    (\n      node_filesystem_size_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/\",device=\"/dev/mapper/pve-root\",fstype=\"ext4\"}\n      or node_filesystem_size_bytes{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",mountpoint=\"/boot/efi\",device=\"/dev/nvme0n1p2\",fstype=\"vfat\"}\n    ) > 0\n  )))\n)\nand on (job, instance) (\n  timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n  and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n)",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{mountpoint}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "gauge",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "showThresholdLabels": false,
+                "showThresholdMarkers": true,
+                "sizing": "auto",
+                "textMode": "value_and_name"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "noValue": "No data",
+                  "min": 0,
+                  "max": 100,
+                  "decimals": 1,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "thresholds"
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "/"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Root Filesystem"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "/boot/efi"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "EFI System Partition"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-10": {
+        "kind": "Panel",
+        "spec": {
+          "id": 10,
+          "title": "Disk Read / Write Throughput",
+          "description": "Physical read and write throughput on nvme0n1, in bytes per second averaged over five minutes.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "rate(node_disk_read_bytes_total{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",device=\"nvme0n1\"}[5m])\nand on(job, instance) (\n  (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n  and on(job, instance) (time() - timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) <= 60)\n)",
+                        "instant": false,
+                        "range": true,
+                        "legendFormat": "Read {{device}}"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "B",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "rate(node_disk_written_bytes_total{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",device=\"nvme0n1\"}[5m])\nand on(job, instance) (\n  (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n  and on(job, instance) (time() - timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) <= 60)\n)",
+                        "instant": false,
+                        "range": true,
+                        "legendFormat": "Write {{device}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "none",
+                  "hideZeros": false
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "Bps",
+                  "noValue": "No data",
+                  "min": 0,
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineInterpolation": "linear",
+                    "lineWidth": 2,
+                    "fillOpacity": 10,
+                    "spanNulls": false,
+                    "showPoints": "never",
+                    "stacking": {
+                      "mode": "none",
+                      "group": "A"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-11": {
+        "kind": "Panel",
+        "spec": {
+          "id": 11,
+          "title": "Network Receive / Transmit Throughput (Physical Uplink)",
+          "description": "LAN traffic through eno2, in bytes per second averaged over five minutes. Guest-to-guest traffic that stays inside the host is outside this measurement.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "rate(node_network_receive_bytes_total{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",device=\"eno2\"}[5m])\nand on(job, instance) (\n  (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n  and on(job, instance) (time() - timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) <= 60)\n)",
+                        "instant": false,
+                        "range": true,
+                        "legendFormat": "RX {{device}}"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "B",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "rate(node_network_transmit_bytes_total{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",device=\"eno2\"}[5m])\nand on(job, instance) (\n  (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n  and on(job, instance) (time() - timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) <= 60)\n)",
+                        "instant": false,
+                        "range": true,
+                        "legendFormat": "TX {{device}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "none",
+                  "hideZeros": false
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "Bps",
+                  "noValue": "No data",
+                  "min": 0,
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineInterpolation": "linear",
+                    "lineWidth": 2,
+                    "fillOpacity": 10,
+                    "spanNulls": false,
+                    "showPoints": "never",
+                    "stacking": {
+                      "mode": "none",
+                      "group": "A"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-12": {
+        "kind": "Panel",
+        "spec": {
+          "id": 12,
+          "title": "Last Successful Backup",
+          "description": "Completion time of the last successful, validated backup.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (\n      (homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} >= 0) <= timestamp(homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"})\n    ) * 1000\n  )\n  and (\n    timestamp(homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-100\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-101\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dateTimeAsIso",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "0": {
+                          "text": "Never recorded",
+                          "color": "#808080",
+                          "index": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-100"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 100"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-101"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 101"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-13": {
+        "kind": "Panel",
+        "spec": {
+          "id": 13,
+          "title": "Backup Age",
+          "description": "Elapsed time since the last successful, validated backup. VM ages are highlighted at seven days. Host configuration backups are change-based.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (time() - (\n      (homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} > 0) <= timestamp(homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"})\n    ))\n    or on (job, instance, dataset) ((homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} == 0) - 2)\n  )\n  and (\n    timestamp(homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-100\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-101\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dtdurations",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "-2": {
+                          "text": "Never recorded",
+                          "color": "#808080",
+                          "index": 1
+                        }
+                      }
+                    }
+                  ],
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "#808080",
+                        "value": null
+                      }
+                    ]
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-100"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 100"
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "#808080",
+                              "value": null
+                            },
+                            {
+                              "color": "orange",
+                              "value": 604800
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-101"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 101"
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "#808080",
+                              "value": null
+                            },
+                            {
+                              "color": "orange",
+                              "value": 604800
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-14": {
+        "kind": "Panel",
+        "spec": {
+          "id": 14,
+          "title": "Last Successful Validation",
+          "description": "VM 100 and VM 101 use VMA archive verification. Host configuration uses a full Restic repository integrity check. A restore test is a separate operation.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (\n      (homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} >= 0) <= timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"})\n    ) * 1000\n  )\n  and (\n    timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-100\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-101\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dateTimeAsIso",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "0": {
+                          "text": "Never recorded",
+                          "color": "#808080",
+                          "index": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-100"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 100"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-101"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 101"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-15": {
+        "kind": "Panel",
+        "spec": {
+          "id": 15,
+          "title": "Last Validation Age",
+          "description": "Elapsed time since the last successful validation. VM 100 and VM 101 use VMA archive verification. Host configuration uses a full Restic repository integrity check. A restore test is a separate operation.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (time() - (\n      (homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} > 0) <= timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"})\n    ))\n    or on (job, instance, dataset) ((homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} == 0) - 2)\n  )\n  and (\n    timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-100\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-101\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dtdurations",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "-2": {
+                          "text": "Never recorded",
+                          "color": "#808080",
+                          "index": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-100"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 100"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-101"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 101"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-16": {
+        "kind": "Panel",
+        "spec": {
+          "id": 16,
+          "title": "Last Run Status",
+          "description": "Outcome of the latest recorded run. A successful outcome requires a valid run time and positive backup and validation timestamps.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (homelab_backup_last_run_success{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} == 0)\n    or on (job, instance, dataset) (\n      (homelab_backup_last_run_success{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} == 1)\n      and on (job, instance, dataset) (\n        (\n          (homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} > 0) <= timestamp(homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"})\n        )\n        and (\n          timestamp(homelab_backup_last_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n        )\n      )\n      and on (job, instance, dataset) (\n        (\n          (homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} > 0) <= timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"})\n        )\n        and (\n          timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n        )\n      )\n    )\n  )\n  and (\n    timestamp(homelab_backup_last_run_success{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n  )\n  and on (job, instance, dataset) (\n    (\n      (homelab_backup_last_run_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} > 0) <= timestamp(homelab_backup_last_run_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"})\n    )\n    and (\n      timestamp(homelab_backup_last_run_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n    )\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-100\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-101\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "0": {
+                          "text": "Failed",
+                          "color": "red",
+                          "index": 1
+                        },
+                        "1": {
+                          "text": "Succeeded",
+                          "color": "green",
+                          "index": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-100"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 100"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-101"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 101"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-17": {
+        "kind": "Panel",
+        "spec": {
+          "id": 17,
+          "title": "Last Run Timestamp",
+          "description": "Completion time of the latest recorded run, regardless of outcome.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (\n      (homelab_backup_last_run_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"} > 0) <= timestamp(homelab_backup_last_run_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"})\n    )\n    and (\n      timestamp(homelab_backup_last_run_timestamp_seconds{job=\"pve-01-node\",instance=\"192.168.188.10:9100\",dataset=~\"vm-100|vm-101|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n    )\n  ) * 1000\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-100\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"vm-101\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dateTimeAsIso",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-100"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 100"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vm-101"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "VM 101"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-18": {
+        "kind": "Panel",
+        "spec": {
+          "id": 18,
+          "title": "Textfile Collector Errors",
+          "description": "Node Exporter’s collector-wide status from the current successful scrape.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  ((node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 0) or (node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1))\n  and (\n    timestamp(node_textfile_scrape_error{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"})\n    == on (job, instance) (\n      timestamp(up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"}) >= time() - 60\n      and on (job, instance) (up{job=\"pve-01-node\",instance=\"192.168.188.10:9100\"} == 1)\n    )\n  )\n)\nor on () vector(-1)",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "__auto"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": ["last"],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "0": {
+                          "text": "No scrape errors",
+                          "color": "green",
+                          "index": 0
+                        },
+                        "1": {
+                          "text": "Collector error",
+                          "color": "red",
+                          "index": 1
+                        },
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "layout": {
+      "kind": "GridLayout",
+      "spec": {
+        "items": [
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 0,
+              "width": 8,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-1"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 8,
+              "y": 0,
+              "width": 8,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-2"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 16,
+              "y": 0,
+              "width": 8,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-18"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 5,
+              "width": 8,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-3"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 8,
+              "y": 5,
+              "width": 8,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-4"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 16,
+              "y": 5,
+              "width": 8,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-5"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 13,
+              "width": 6,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-6"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 6,
+              "y": 13,
+              "width": 6,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-7"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 13,
+              "width": 6,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-8"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 18,
+              "y": 13,
+              "width": 6,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-9"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 20,
+              "width": 12,
+              "height": 9,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-10"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 20,
+              "width": 12,
+              "height": 9,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-11"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 29,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-12"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 29,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-13"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 36,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-14"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 36,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-15"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 43,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-16"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 43,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-17"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "links": [],
+    "liveNow": false,
+    "preload": false,
+    "tags": [],
+    "timeSettings": {
+      "timezone": "browser",
+      "from": "now-6h",
+      "to": "now",
+      "autoRefresh": "30s",
+      "autoRefreshIntervals": [
+        "5s",
+        "10s",
+        "30s",
+        "1m",
+        "5m",
+        "15m",
+        "30m",
+        "1h",
+        "2h",
+        "1d"
+      ],
+      "hideTimepicker": false,
+      "fiscalYearStartMonth": 0
+    },
+    "title": "pve-01 Overview",
+    "variables": []
+  }
+}

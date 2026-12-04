@@ -2,7 +2,7 @@
 
 ## Current Scope
 
-The current system is a containerized internship application tracker deployed as a persistent service on the ARM64 Raspberry Pi `cato`. Its monitoring stack covers host, container, and application metrics and includes an integration for NAS system and backup telemetry.
+The current system is a containerized internship application tracker deployed as a persistent service on the ARM64 Raspberry Pi `cato`. Its monitoring stack covers host, container, and application metrics, including NAS and Proxmox backup telemetry.
 
 The browser-facing application is a React and TypeScript frontend served by Nginx. Frontend API requests are reverse proxied to the FastAPI backend through the internal Docker Compose network. Application data is stored persistently in PostgreSQL and remains available when the application and database containers are restarted or recreated.
 
@@ -784,19 +784,20 @@ The PostgreSQL named volume is not removed during automated deployment, so appli
 
 ### Monitoring Architecture
 
-The Raspberry Pi `cato` runs the central monitoring stack with Prometheus v3.13.1 and Grafana 13.1.1. The NAS integration collects system and backup telemetry from Node Exporter v1.9.0 on `nas-01`.
+The Raspberry Pi `cato` runs the central monitoring stack with Prometheus v3.13.1 and Grafana 13.1.1. The NAS and Proxmox integrations collect system and backup telemetry from native Node Exporter v1.9.0 on `nas-01` and `pve-01`.
 
 The metrics flow is:
 
 ```text
 nas-01: publisher -> textfile -> Node Exporter ───────────┐
+pve-01: backup events -> textfiles -> Node Exporter ──────┤
 vm-docker-01: Node Exporter and cAdvisor ─────────────────┤
 cato: FastAPI, node_exporter, cAdvisor, self-scrape ──────┴──> Prometheus on cato
                                                                    ├──> Native rule evaluation
                                                                    └──> Grafana on cato ───> LAN client
 ```
 
-Four monitoring services run in cato's Compose project. Prometheus has seven configured scrape targets across cato, the Docker VM, and the NAS.
+Four monitoring services run in cato's Compose project. Prometheus has eight configured scrape targets across cato, the Docker VM, the NAS, and Proxmox.
 
 | Host         | Scrape job              | Endpoint              |
 | ------------ | ----------------------- | --------------------- |
@@ -807,6 +808,7 @@ Four monitoring services run in cato's Compose project. Prometheus has seven con
 | vm-docker-01 | `vm-docker-01-node`     | `192.168.188.21:9100` |
 | vm-docker-01 | `vm-docker-01-cadvisor` | `192.168.188.21:8081` |
 | nas-01       | `nas-01-node`           | `192.168.188.11:9100` |
+| pve-01       | `pve-01-node`           | `192.168.188.10:9100` |
 
 Prometheus therefore monitors:
 
@@ -816,6 +818,7 @@ Prometheus therefore monitors:
 - Prometheus itself
 - Docker VM host and container resources
 - NAS availability, system resources, and backup telemetry
+- Proxmox exporter availability, system resources, and backup telemetry
 
 #### FastAPI Metrics
 
@@ -888,7 +891,7 @@ Prometheus configuration is stored in:
 monitoring/prometheus/prometheus.yml
 ```
 
-The [Prometheus configuration](../monitoring/prometheus/prometheus.yml) loads the explicit relative path `rules/nas-backup.yml`. Compose mounts `monitoring/prometheus/rules` read-only at `/etc/prometheus/rules`. The deployment script restarts a running Prometheus service to load bind-mounted changes and waits for readiness. Readiness confirms that Prometheus can serve requests. Inspect the targets and rule APIs to verify scrapes and rule evaluation.
+The [Prometheus configuration](../monitoring/prometheus/prometheus.yml) registers `rules/nas-backup.yml` and `rules/proxmox-backup.yml`. Compose mounts `monitoring/prometheus/rules` read-only at `/etc/prometheus/rules`. The deployment script restarts a running Prometheus service to load bind-mounted changes and waits for readiness. Inspect the targets and rule APIs to verify scrapes and rule evaluation.
 
 #### Grafana
 
@@ -910,12 +913,13 @@ Dashboard provisioning is configured through:
 monitoring/grafana/provisioning/dashboards/default.yml
 ```
 
-Git stores the definitions for all three dashboards.
+Git stores the definitions for all four dashboards.
 
 ```text
 monitoring/grafana/dashboards/homelab-overview.json
 monitoring/grafana/dashboards/vm-docker-01-overview.json
 monitoring/grafana/dashboards/nas-01-overview.json
+monitoring/grafana/dashboards/pve-01-overview.json
 ```
 
 `Homelab Overview` uses the Grafana V2 resource schema and contains:
@@ -928,6 +932,10 @@ monitoring/grafana/dashboards/nas-01-overview.json
 - FastAPI process memory
 
 `vm-docker-01 Overview` shows VM host and container metrics. `nas-01 Overview` uses 18 queries across 16 panels to show NAS availability, uptime, CPU, memory, filesystem capacity and utilization, disk and network throughput, and backup telemetry. The backup panels show the last successful backup and integrity check, their ages, the file age, and the collector status.
+
+`pve-01 Overview` uses the existing `Homelab` provider and `prometheus` datasource. It shows host status and resource use alongside backup, validation, and latest-run values for all three datasets. Backup panels evaluate raw samples against the current successful scrape. **No data** identifies unavailable or untrusted values and **Never recorded** identifies a trusted zero historical success timestamp.
+
+The filesystem panels use the verified root mount (`/`, `/dev/mapper/pve-root`, `ext4`) and EFI system partition (`/boot/efi`, `/dev/nvme0n1p2`, `vfat`). They show the capacity and utilization of those mounted filesystems. Proxmox `local-lvm` thin-pool capacity, including VM storage capacity, requires separate telemetry. Disk throughput uses the physical `nvme0n1` device alone. Network throughput uses physical uplink `eno2`, a forwarding member of `vmbr0`. It covers traffic on that uplink, with internal guest traffic outside its measurement scope.
 
 The dashboards are file-provisioned with UI updates disabled. NAS CPU, memory, and filesystem thresholds are visualization settings. The availability panel shows **Scrape failed** for a fresh `up = 0` and neutral **No data** for a missing or stale sample. Five NAS queries use `-1` as the Grafana presentation fallback for **No data**. The recording and alerting rules use the presence and validity of telemetry to determine state.
 
@@ -980,6 +988,37 @@ An alert is **inactive** when the condition is absent, **pending** while the con
 
 Prometheus exposes alert state in its interface and API. This integration has no Alertmanager or automatic notification delivery. Any NAS-side email alerting is managed in the infrastructure repository. A complete cato or Prometheus outage prevents local evaluation. See [Monitoring Troubleshooting](../README.md#monitoring-troubleshooting) for operator access and diagnostic queries.
 
+#### Proxmox Backup Telemetry
+
+The native Node Exporter on `pve-01` reads `restic-proxmox-vm-100.prom`, `restic-proxmox-vm-101.prom`, and `restic-proxmox-host-config.prom` from `/var/lib/homelab-metrics`. Those files are updated by backup events and can retain the same modification time between runs. Proxmox rules impose no file-age threshold.
+
+Each dataset (`vm-100`, `vm-101`, and `host-config`) publishes four gauges.
+
+| Gauge | Meaning |
+| --- | --- |
+| `homelab_backup_last_success_timestamp_seconds` | Unix epoch seconds when the last successful, validated backup completed. |
+| `homelab_backup_last_check_success_timestamp_seconds` | Unix epoch seconds of the last successful VMA archive verification for a VM or full Restic repository integrity check for host configuration. |
+| `homelab_backup_last_run_success` | Latest run outcome, `1` for success or `0` for failure. |
+| `homelab_backup_last_run_timestamp_seconds` | Unix epoch seconds when the latest run completed, regardless of outcome. |
+
+The timestamp gauges describe event completion. A failed run preserves the previous successful backup and validation timestamps. A VM 100 failure before VM 101 starts leaves VM 101 telemetry unchanged. A zero historical success timestamp means no success has been recorded. VMA verification checks the VM archive, while the Restic integrity check covers the host configuration repository. A restore test is a separate operation.
+
+VM backups are scheduled weekly on Sunday at 04:30 Europe/Berlin. The alert threshold is a rolling 604,800 seconds since successful validation completed. Daylight-saving changes, start delays, and differing run durations can push a regularly scheduled backup past the threshold. Only the five-minute alert hold applies. Host configuration backups are change-based and have no age threshold. Clock skew or an event published during a scrape can temporarily place a timestamp ahead of the scrape timestamp, which makes the value unusable until a scrape timestamp is at or after the event.
+
+#### Proxmox Alert Evaluation
+
+The [Proxmox rule group](../monitoring/prometheus/rules/proxmox-backup.yml) records the current successful scrape timestamp, the collector status, expected dataset markers, and the four validated gauges for each dataset. A scrape must have `up = 1` and be at most 60 seconds old. Collector and backup samples must share its sample timestamp. The dataset recordings require a clean collector, filter event timestamps to the interval from zero through the scrape timestamp, and require a positive last-run timestamp. Collector and run statuses must be `0` or `1`.
+
+| Alert | Condition | Hold | Severity |
+| --- | --- | --- | --- |
+| `ProxmoxUnavailable` | Failed, missing, or expired successful scrape. | `2m` | critical |
+| `ProxmoxVMBackupOverdue` | VM backup age is at least 604,800 seconds or the VM has a trusted zero backup success timestamp. | `5m` | warning |
+| `ProxmoxBackupFailed` | Latest run status is failure and the last-run timestamp is valid. | `1m` | warning |
+| `ProxmoxTextfileCollectorError` | The current successful scrape reports a collector error. | `1m` | warning |
+| `ProxmoxBackupMetricsMissing` | Missing or invalid collector state at the target, or missing, invalid, or inconsistent required gauges for an expected dataset. | `2m` | warning |
+
+A reported success requires a positive last-run timestamp and both positive historical success timestamps. A failure only requires a valid run status and run timestamp, so it can alert alongside an overdue backup or an unrelated missing field. Missing fields for the same dataset share one alert identity. An unavailable exporter suppresses all dependent alerts. A known collector error suppresses the dataset alerts and generic missing-metrics diagnostic. Scrape availability measures exporter reachability, and native Prometheus alerts require cato's Prometheus service to be running. [Troubleshooting queries](../README.md#monitoring-troubleshooting)
+
 #### Monitoring Network Exposure
 
 The deployment intentionally exposes only the interfaces required by users:
@@ -1000,6 +1039,7 @@ cAdvisor      :8080
 
 Restricted external scrape path:
 cato Prometheus -> nas-01 Node Exporter at 192.168.188.11:9100
+cato Prometheus -> pve-01 Node Exporter at 192.168.188.10:9100
 ```
 
 FastAPI defaults to a loopback host binding and the documented cato deployment uses that binding. Grafana is the trusted-LAN monitoring interface. Prometheus operator access uses cato loopback through an authorized SSH session.
@@ -1178,11 +1218,14 @@ monitoring/
 ├── prometheus/
 │   ├── prometheus.yml
 │   ├── rules/nas-backup.yml
-│   └── tests/nas-backup.test.yml
+│   ├── rules/proxmox-backup.yml
+│   ├── tests/nas-backup.test.yml
+│   └── tests/proxmox-backup.test.yml
 └── grafana/
     ├── dashboards/
     │   ├── homelab-overview.json
     │   ├── nas-01-overview.json
+    │   ├── pve-01-overview.json
     │   └── vm-docker-01-overview.json
     └── provisioning/
 ```
@@ -1253,6 +1296,8 @@ The [permanent Prometheus suite](../monitoring/prometheus/tests/nas-backup.test.
 Temporary dashboard checks verified 16 panels and 18 queries, including 379 PromQL evaluations across 42 scenarios. An isolated Grafana instance successfully provisioned the NAS dashboard, and a browser check verified neutral **No data** during simulated scrape failure. The temporary dashboard fixtures are outside the repository and CI suite.
 
 The isolated Prometheus smoke test loaded and evaluated all 11 rules. All five recording metrics appeared during healthy synthetic telemetry and disappeared during simulated scrape failure. `NASUnavailable` progressed from inactive to pending to firing and returned to inactive after recovery. The other five alerts were inactive at every verified checkpoint. The disposable test containers were removed after validation.
+
+The [permanent Proxmox suite](../monitoring/prometheus/tests/proxmox-backup.test.yml) exercises freshness boundaries, isolated dataset failures, successful-run consistency, alert suppression, and recovery. The container-validation workflow and the documented local procedure run both suites using the pinned Prometheus image. The [Proxmox production acceptance checklist](roadmap.md#proxmox-monitoring-follow-up) tracks rollout and live read-only verification separately.
 
 ## Current Technical Decisions
 
