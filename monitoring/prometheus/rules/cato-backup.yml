@@ -1,0 +1,166 @@
+groups:
+  - name: cato-backup
+    rules:
+      - record: cato:successful_scrape_timestamp_seconds
+        expr: |
+          (timestamp(up{job="node",instance="node_exporter:9100"}) >= time() - 60)
+          and on (job, instance)
+          (up{job="node",instance="node_exporter:9100"} == 1)
+
+      - record: cato:textfile_collector_status
+        expr: |
+          (
+            (node_textfile_scrape_error{job="node",instance="node_exporter:9100"} == 0)
+            or (node_textfile_scrape_error{job="node",instance="node_exporter:9100"} == 1)
+          )
+          and (
+            timestamp(node_textfile_scrape_error{job="node",instance="node_exporter:9100"})
+            == on (job, instance) cato:successful_scrape_timestamp_seconds
+          )
+
+      # Start from the clean collector so a dataset can be detected even when
+      # all four of its gauges are absent.
+      - record: cato:expected_backup_dataset
+        expr: |
+          label_replace((cato:textfile_collector_status == 0) + 1, "dataset", "postgresql", "job", "node")
+          or label_replace((cato:textfile_collector_status == 0) + 1, "dataset", "grafana", "job", "node")
+          or label_replace((cato:textfile_collector_status == 0) + 1, "dataset", "application-config", "job", "node")
+          or label_replace((cato:textfile_collector_status == 0) + 1, "dataset", "host-config", "job", "node")
+
+      # The gauge value is the event time. The sample timestamp identifies
+      # the scrape that collected it. Zero is valid only for historical success.
+      - record: cato:backup_last_success_timestamp_seconds
+        expr: |
+          (
+            (homelab_backup_last_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset=~"postgresql|grafana|application-config|host-config"} >= 0)
+            <= on (job, instance) group_left cato:successful_scrape_timestamp_seconds
+          )
+          and (
+            timestamp(homelab_backup_last_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset=~"postgresql|grafana|application-config|host-config"})
+            == on (job, instance) group_left cato:successful_scrape_timestamp_seconds
+          )
+          and on (job, instance, dataset) cato:expected_backup_dataset
+
+      - record: cato:backup_last_check_success_timestamp_seconds
+        expr: |
+          (
+            (homelab_backup_last_check_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset=~"postgresql|grafana|application-config|host-config"} >= 0)
+            <= on (job, instance) group_left cato:successful_scrape_timestamp_seconds
+          )
+          and (
+            timestamp(homelab_backup_last_check_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset=~"postgresql|grafana|application-config|host-config"})
+            == on (job, instance) group_left cato:successful_scrape_timestamp_seconds
+          )
+          and on (job, instance, dataset) cato:expected_backup_dataset
+
+      - record: cato:backup_last_run_success
+        expr: |
+          (
+            (homelab_backup_last_run_success{job="node",instance="node_exporter:9100",dataset=~"postgresql|grafana|application-config|host-config"} == 0)
+            or (homelab_backup_last_run_success{job="node",instance="node_exporter:9100",dataset=~"postgresql|grafana|application-config|host-config"} == 1)
+          )
+          and (
+            timestamp(homelab_backup_last_run_success{job="node",instance="node_exporter:9100",dataset=~"postgresql|grafana|application-config|host-config"})
+            == on (job, instance) group_left cato:successful_scrape_timestamp_seconds
+          )
+          and on (job, instance, dataset) cato:expected_backup_dataset
+
+      - record: cato:backup_last_run_timestamp_seconds
+        expr: |
+          (
+            (homelab_backup_last_run_timestamp_seconds{job="node",instance="node_exporter:9100",dataset=~"postgresql|grafana|application-config|host-config"} > 0)
+            <= on (job, instance) group_left cato:successful_scrape_timestamp_seconds
+          )
+          and (
+            timestamp(homelab_backup_last_run_timestamp_seconds{job="node",instance="node_exporter:9100",dataset=~"postgresql|grafana|application-config|host-config"})
+            == on (job, instance) group_left cato:successful_scrape_timestamp_seconds
+          )
+          and on (job, instance, dataset) cato:expected_backup_dataset
+
+      - alert: CatoBackupFailed
+        expr: |
+          cato:expected_backup_dataset
+          and on (job, instance, dataset) (cato:backup_last_run_success == 0)
+          and on (job, instance, dataset) cato:backup_last_run_timestamp_seconds
+        for: 1m
+        labels:
+          severity: warning
+          host: cato
+          service: cato-backup
+        annotations:
+          summary: Cato backup failed for {{ $labels.dataset }}
+          description: The latest recorded run failed. Check the backup logs for this dataset.
+
+      # A missing scrape or collector status is a target-level alert.
+      # Missing fields share one alert identity per dataset.
+      - alert: CatoBackupMetricsMissing
+        expr: |
+          absent(cato:successful_scrape_timestamp_seconds{job="node",instance="node_exporter:9100"})
+          or on (job, instance) (
+            cato:successful_scrape_timestamp_seconds
+            unless on (job, instance) cato:textfile_collector_status
+          )
+          or on (job, instance, dataset) (
+            cato:expected_backup_dataset
+            unless on (job, instance, dataset) (
+              cato:backup_last_success_timestamp_seconds
+              and on (job, instance, dataset) cato:backup_last_check_success_timestamp_seconds
+              and on (job, instance, dataset) cato:backup_last_run_timestamp_seconds
+              and on (job, instance, dataset) (
+                (cato:backup_last_run_success == 0)
+                or on (job, instance, dataset) (
+                  (cato:backup_last_run_success == 1)
+                  and on (job, instance, dataset) (cato:backup_last_success_timestamp_seconds > 0)
+                  and on (job, instance, dataset) (cato:backup_last_check_success_timestamp_seconds > 0)
+                )
+              )
+            )
+          )
+        for: 2m
+        labels:
+          severity: warning
+          host: cato
+          service: cato-backup
+        annotations:
+          summary: Cato backup telemetry missing or invalid
+          description: >-
+            {{ if $labels.dataset }}Check the four required gauges and latest-run consistency for
+            {{ $labels.dataset }}.{{ else }}Check for a recent successful scrape and valid textfile
+            collector status on {{ $labels.instance }}.{{ end }}
+
+      - alert: CatoTextfileCollectorError
+        expr: cato:textfile_collector_status == 1
+        for: 1m
+        labels:
+          severity: warning
+          host: cato
+          service: cato-backup
+        annotations:
+          summary: Cato textfile collector reports an error
+          description: Node Exporter reports an error reading or parsing its textfiles on {{ $labels.instance }}.
+
+      - alert: CatoPostgreSQLBackupOverdue
+        expr: |
+          (time() - (cato:backup_last_success_timestamp_seconds{dataset="postgresql"} > 0) >= 86400)
+          or (cato:backup_last_success_timestamp_seconds{dataset="postgresql"} == 0)
+        for: 5m
+        labels:
+          severity: warning
+          host: cato
+          service: cato-backup
+        annotations:
+          summary: Cato PostgreSQL backup overdue
+          description: The last successful backup is at least 24 hours old or no successful backup has been recorded.
+
+      - alert: CatoGrafanaBackupOverdue
+        expr: |
+          (time() - (cato:backup_last_success_timestamp_seconds{dataset="grafana"} > 0) >= 604800)
+          or (cato:backup_last_success_timestamp_seconds{dataset="grafana"} == 0)
+        for: 5m
+        labels:
+          severity: warning
+          host: cato
+          service: cato-backup
+        annotations:
+          summary: Cato Grafana backup overdue
+          description: The last successful backup is at least seven days old or no successful backup has been recorded.

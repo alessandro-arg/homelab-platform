@@ -149,8 +149,10 @@ jobs:
           promtool_docker check config /etc/prometheus/prometheus.yml
           promtool_docker check rules /etc/prometheus/rules/nas-backup.yml
           promtool_docker check rules /etc/prometheus/rules/proxmox-backup.yml
+          promtool_docker check rules /etc/prometheus/rules/cato-backup.yml
           promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
           promtool_docker test rules /etc/prometheus/tests/proxmox-backup.test.yml
+          promtool_docker test rules /etc/prometheus/tests/cato-backup.test.yml
 
       - name: Validate containerized application
         run: bash scripts/validate-containers.sh
