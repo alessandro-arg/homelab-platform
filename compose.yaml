@@ -138,10 +138,12 @@ services:
       - --path.procfs=/host/proc
       - --path.sysfs=/host/sys
       - --path.rootfs=/rootfs
+      - --collector.textfile.directory=/var/lib/homelab-metrics
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/rootfs:ro,rslave
+      - "${CATO_METRICS_DIR:-/var/lib/homelab-metrics}:/var/lib/homelab-metrics:ro"
 
   cadvisor:
     image: ghcr.io/google/cadvisor:v0.60.5

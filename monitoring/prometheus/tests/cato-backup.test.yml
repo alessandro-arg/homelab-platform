@@ -1,0 +1,200 @@
+rule_files:
+  - ../rules/cato-backup.yml
+evaluation_interval: 15s
+tests:
+  - name: healthy_datasets_then_only_scheduled_backups_overdue
+    start_timestamp: &start 1700000000
+    interval: &interval 15s
+    input_series:
+      - series: &up 'up{job="node",instance="node_exporter:9100"}'
+        values: '1x60'
+      - series: &collector 'node_textfile_scrape_error{job="node",instance="node_exporter:9100"}'
+        values: '0x60'
+      # Both scheduled backups reach their age threshold at 10m.
+      - series: &postgres_backup 'homelab_backup_last_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="postgresql"}'
+        values: '1699914200x60'
+      - series: &postgres_check 'homelab_backup_last_check_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="postgresql"}'
+        values: '1699914200x60'
+      - series: &postgres_status 'homelab_backup_last_run_success{job="node",instance="node_exporter:9100",dataset="postgresql"}'
+        values: '1x60'
+      - series: &postgres_run 'homelab_backup_last_run_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="postgresql"}'
+        values: '1699914200x60'
+      - series: &grafana_backup 'homelab_backup_last_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="grafana"}'
+        values: '1699395800x60'
+      - series: &grafana_check 'homelab_backup_last_check_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="grafana"}'
+        values: '1699395800x60'
+      - series: &grafana_status 'homelab_backup_last_run_success{job="node",instance="node_exporter:9100",dataset="grafana"}'
+        values: '1x60'
+      - series: &grafana_run 'homelab_backup_last_run_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="grafana"}'
+        values: '1699395800x60'
+      - series: &app_backup 'homelab_backup_last_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="application-config"}'
+        values: '1690000000x60'
+      - series: &app_check 'homelab_backup_last_check_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="application-config"}'
+        values: '1690000000x60'
+      - series: &app_status 'homelab_backup_last_run_success{job="node",instance="node_exporter:9100",dataset="application-config"}'
+        values: '1x60'
+      - series: &app_run 'homelab_backup_last_run_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="application-config"}'
+        values: '1690000000x60'
+      - series: 'homelab_backup_last_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="host-config"}'
+        values: '1690000000x60'
+      - series: 'homelab_backup_last_check_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="host-config"}'
+        values: '1690000000x60'
+      - series: 'homelab_backup_last_run_success{job="node",instance="node_exporter:9100",dataset="host-config"}'
+        values: '1x60'
+      - series: 'homelab_backup_last_run_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="host-config"}'
+        values: '1690000000x60'
+    promql_expr_test:
+      - expr: 'count by (dataset) ({__name__=~"cato:backup_.*"})'
+        eval_time: 9m45s
+        exp_samples:
+          - labels: '{dataset="postgresql"}'
+            value: 4
+          - labels: '{dataset="grafana"}'
+            value: 4
+          - labels: '{dataset="application-config"}'
+            value: 4
+          - labels: '{dataset="host-config"}'
+            value: 4
+      - expr: ALERTS
+        eval_time: 9m45s
+        exp_samples: []
+      - expr: &alert_states 'count by (alertname, alertstate, dataset) (ALERTS)'
+        eval_time: 14m45s
+        exp_samples:
+          - labels: '{alertname="CatoPostgreSQLBackupOverdue",alertstate="pending",dataset="postgresql"}'
+            value: 1
+          - labels: '{alertname="CatoGrafanaBackupOverdue",alertstate="pending",dataset="grafana"}'
+            value: 1
+      - expr: *alert_states
+        eval_time: 15m
+        exp_samples:
+          - labels: '{alertname="CatoPostgreSQLBackupOverdue",alertstate="firing",dataset="postgresql"}'
+            value: 1
+          - labels: '{alertname="CatoGrafanaBackupOverdue",alertstate="firing",dataset="grafana"}'
+            value: 1
+
+  - name: failed_runs_and_missing_gauges_with_other_targets_present
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *up
+        values: '1x20'
+      - series: *collector
+        values: '0x20'
+      - series: *postgres_backup
+        values: '1699999700x20'
+      - series: *postgres_check
+        values: '1699999730x20'
+      - series: *postgres_status
+        values: '1x3 0x16'
+      - series: *postgres_run
+        values: '1699999730x3 1700000060x16'
+      - series: *grafana_backup
+        values: '0x20'
+      - series: *grafana_check
+        values: '0x20'
+      - series: *grafana_status
+        values: '0x20'
+      - series: *grafana_run
+        values: '1699999940x20'
+      - series: *app_backup
+        values: '1699999700x20'
+      - series: *app_check
+        values: '1699999730'
+      - series: *app_status
+        values: '1x20'
+      - series: *app_run
+        values: '1699999730x20'
+      # These sources cannot replace fields missing from the exact cato scrape.
+      - series: 'homelab_backup_last_check_success_timestamp_seconds{job="other-node",instance="node_exporter:9100",dataset="application-config"}'
+        values: '1699999730x20'
+      - series: 'homelab_backup_last_success_timestamp_seconds{job="node",instance="other-exporter:9100",dataset="host-config"}'
+        values: '1699999700x20'
+      - series: 'homelab_backup_last_check_success_timestamp_seconds{job="node",instance="other-exporter:9100",dataset="host-config"}'
+        values: '1699999730x20'
+      - series: 'homelab_backup_last_run_success{job="node",instance="other-exporter:9100",dataset="host-config"}'
+        values: '1x20'
+      - series: 'homelab_backup_last_run_timestamp_seconds{job="node",instance="other-exporter:9100",dataset="host-config"}'
+        values: '1699999730x20'
+    promql_expr_test:
+      - expr: '{__name__=~"cato:backup_.*",dataset="postgresql"}'
+        eval_time: 3m
+        exp_samples:
+          - labels: 'cato:backup_last_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="postgresql"}'
+            value: 1699999700
+          - labels: 'cato:backup_last_check_success_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="postgresql"}'
+            value: 1699999730
+          - labels: 'cato:backup_last_run_success{job="node",instance="node_exporter:9100",dataset="postgresql"}'
+            value: 0
+          - labels: 'cato:backup_last_run_timestamp_seconds{job="node",instance="node_exporter:9100",dataset="postgresql"}'
+            value: 1700000060
+      - expr: *alert_states
+        eval_time: 5m
+        exp_samples:
+          - labels: '{alertname="CatoBackupFailed",alertstate="firing",dataset="postgresql"}'
+            value: 1
+          - labels: '{alertname="CatoBackupFailed",alertstate="firing",dataset="grafana"}'
+            value: 1
+          - labels: '{alertname="CatoBackupMetricsMissing",alertstate="firing",dataset="application-config"}'
+            value: 1
+          - labels: '{alertname="CatoBackupMetricsMissing",alertstate="firing",dataset="host-config"}'
+            value: 1
+          - labels: '{alertname="CatoGrafanaBackupOverdue",alertstate="firing",dataset="grafana"}'
+            value: 1
+
+  - name: collector_error_then_failed_scrape_suppresses_dataset_alerts
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *up
+        values: '1x8 0x16'
+      - series: *collector
+        values: '1x25'
+      - series: *postgres_backup
+        values: '0x25'
+      - series: *postgres_check
+        values: '0x25'
+      - series: *postgres_status
+        values: '0x25'
+      - series: *postgres_run
+        values: '1699999730x25'
+    promql_expr_test:
+      - expr: '{__name__=~"cato:backup_.*"}'
+        eval_time: 1m
+        exp_samples: []
+      - expr: *alert_states
+        eval_time: 1m
+        exp_samples:
+          - labels: '{alertname="CatoTextfileCollectorError",alertstate="firing"}'
+            value: 1
+      - expr: *alert_states
+        eval_time: 4m15s
+        exp_samples:
+          - labels: '{alertname="CatoBackupMetricsMissing",alertstate="firing"}'
+            value: 1
+
+  - name: expired_scrape_then_recovery_without_collector_status
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      # The last successful scrape expires at 1m15s. Scrapes resume at 4m.
+      - series: *up
+        values: '1 _x14 1x8'
+      - series: *collector
+        values: '0'
+    alert_rule_test:
+      - eval_time: 3m15s
+        alertname: CatoBackupMetricsMissing
+        exp_alerts: &target_alert
+          - exp_labels:
+              job: node
+              instance: node_exporter:9100
+              severity: warning
+              host: cato
+              service: cato-backup
+            exp_annotations:
+              summary: Cato backup telemetry missing or invalid
+              description: Check for a recent successful scrape and valid textfile collector status on node_exporter:9100.
+      - eval_time: 4m
+        alertname: CatoBackupMetricsMissing
+        exp_alerts: *target_alert

@@ -1,0 +1,2160 @@
+{
+  "apiVersion": "dashboard.grafana.app/v2",
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "adczrdn",
+    "namespace": "default",
+    "uid": "8e146b84-82a2-4a59-a97f-7c056f7d4040",
+    "resourceVersion": "1786743381115991",
+    "generation": 23,
+    "creationTimestamp": "2026-08-14T14:04:31Z",
+    "labels": {
+      "grafana.app/deprecatedInternalID": "3098885414469632"
+    },
+    "annotations": {
+      "grafana.app/createdBy": "user:bfv5te150fv9cf",
+      "grafana.app/folder": "",
+      "grafana.app/saved-from-ui": "Grafana v13.1.1 (e784b7782a)",
+      "grafana.app/updatedBy": "user:bfv5te150fv9cf",
+      "grafana.app/updatedTimestamp": "2026-08-14T21:36:21Z"
+    }
+  },
+  "spec": {
+    "annotations": [
+      {
+        "kind": "AnnotationQuery",
+        "spec": {
+          "query": {
+            "kind": "DataQuery",
+            "group": "grafana",
+            "version": "v0",
+            "datasource": {
+              "name": "-- Grafana --"
+            },
+            "spec": {}
+          },
+          "enable": true,
+          "hide": true,
+          "iconColor": "rgba(0, 211, 255, 1)",
+          "name": "Annotations & Alerts",
+          "builtIn": true
+        }
+      }
+    ],
+    "cursorSync": "Off",
+    "description": "Host and container metrics for cato and Restic backup telemetry for its primary NAS copies.",
+    "editable": true,
+    "elements": {
+      "panel-1": {
+        "kind": "Panel",
+        "spec": {
+          "id": 1,
+          "title": "CPU Usage",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "100 - (avg(rate(node_cpu_seconds_total{job=\"node\",mode=\"idle\"}[5m])) * 100)",
+                        "legendFormat": "__auto",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "percentChangeColorMode": "standard",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "value",
+                "wideLayout": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "decimals": 1,
+                  "min": 0,
+                  "max": 100,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "thresholds"
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-2": {
+        "kind": "Panel",
+        "spec": {
+          "id": 2,
+          "title": "Memory Usage",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "100 * (1 - (node_memory_MemAvailable_bytes{job=\"node\"} / node_memory_MemTotal_bytes{job=\"node\"}))",
+                        "legendFormat": "__auto",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "percentChangeColorMode": "standard",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "auto",
+                "wideLayout": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "decimals": 1,
+                  "min": 0,
+                  "max": 100,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "thresholds"
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-3": {
+        "kind": "Panel",
+        "spec": {
+          "id": 3,
+          "title": "Load Average",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "node_load1{job=\"node\"}",
+                        "legendFormat": "__auto",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "percentChangeColorMode": "standard",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "value",
+                "wideLayout": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "decimals": 2,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "thresholds"
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-4": {
+        "kind": "Panel",
+        "spec": {
+          "id": 4,
+          "title": "Uptime",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "time() - node_boot_time_seconds{job=\"node\"}",
+                        "legendFormat": "__auto",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "percentChangeColorMode": "standard",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "value",
+                "wideLayout": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dtdurations",
+                  "decimals": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "fixed",
+                    "fixedColor": "green"
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-5": {
+        "kind": "Panel",
+        "spec": {
+          "id": 5,
+          "title": "Root Disk Usage",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "100 * (\n  1 -\n  (\n    node_filesystem_avail_bytes{job=\"node\",mountpoint=\"/\"}\n    /\n    node_filesystem_size_bytes{job=\"node\",mountpoint=\"/\"}\n  )\n)",
+                        "legendFormat": "__auto",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "percentChangeColorMode": "standard",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "value",
+                "wideLayout": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "decimals": 1,
+                  "min": 0,
+                  "max": 100,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "thresholds"
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-6": {
+        "kind": "Panel",
+        "spec": {
+          "id": 6,
+          "title": "Container CPU Usage",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "sum by (container_label_com_docker_compose_service) (\n  rate(\n    container_cpu_usage_seconds_total{\n      job=\"cadvisor\",\n      container_label_com_docker_compose_service!=\"\"\n    }[$__rate_interval]\n  )\n) * 100",
+                        "legendFormat": "{{container_label_com_docker_compose_service}}",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "annotations": {
+                  "clustering": -1,
+                  "multiLane": false
+                },
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "enableFacetedFilter": false,
+                  "overflow": "ellipsis",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "decimals": 1,
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 2,
+                    "pointSize": 2,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "never",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-7": {
+        "kind": "Panel",
+        "spec": {
+          "id": 7,
+          "title": "Container Memory Usage",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "sum by (container_label_com_docker_compose_service) (\n  container_memory_working_set_bytes{\n    job=\"cadvisor\",\n    container_label_com_docker_compose_service!=\"\"\n  }\n)",
+                        "legendFormat": "{{container_label_com_docker_compose_service}}",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "annotations": {
+                  "clustering": -1,
+                  "multiLane": false
+                },
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "enableFacetedFilter": false,
+                  "overflow": "ellipsis",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "bytes",
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 2,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "never",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-8": {
+        "kind": "Panel",
+        "spec": {
+          "id": 8,
+          "title": "Container Network I/O",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "sum by (container_label_com_docker_compose_service) (\n  rate(\n    container_network_receive_bytes_total{\n      job=\"cadvisor\",\n      container_label_com_docker_compose_service!=\"\"\n    }[$__rate_interval]\n  )\n)",
+                        "legendFormat": "{{container_label_com_docker_compose_service}} RX",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "sum by (container_label_com_docker_compose_service) (\n  rate(\n    container_network_transmit_bytes_total{\n      job=\"cadvisor\",\n      container_label_com_docker_compose_service!=\"\"\n    }[$__rate_interval]\n  )\n)",
+                        "instant": false,
+                        "legendFormat": "{{container_label_com_docker_compose_service}} TX",
+                        "range": true
+                      }
+                    },
+                    "refId": "B",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "annotations": {
+                  "clustering": -1,
+                  "multiLane": false
+                },
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "enableFacetedFilter": false,
+                  "overflow": "ellipsis",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "binBps",
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 2,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "never",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-13": {
+        "kind": "Panel",
+        "spec": {
+          "id": 13,
+          "title": "Host Availability",
+          "description": "Result of the latest Prometheus scrape of cato. No data means the scrape is missing or more than 60 seconds old.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  up{job=\"node\",instance=\"node_exporter:9100\"}\n  and on(job, instance) (time() - timestamp(up{job=\"node\",instance=\"node_exporter:9100\"}) <= 60)\n)\nor on() vector(-1)",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "__auto"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "last"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "0": {
+                          "text": "Scrape failed",
+                          "color": "red",
+                          "index": 0
+                        },
+                        "1": {
+                          "text": "Scrape OK",
+                          "color": "green",
+                          "index": 1
+                        },
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-20": {
+        "kind": "Panel",
+        "spec": {
+          "id": 20,
+          "title": "Textfile Collector Errors",
+          "description": "Node Exporter's collector-wide status from the current successful scrape.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  ((node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"} == 0) or (node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"} == 1))\n  and (\n    timestamp(node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"})\n    == on (job, instance) (\n      timestamp(up{job=\"node\",instance=\"node_exporter:9100\"}) >= time() - 60\n      and on (job, instance) (up{job=\"node\",instance=\"node_exporter:9100\"} == 1)\n    )\n  )\n)\nor on () vector(-1)",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "__auto"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "last"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "0": {
+                          "text": "No collector error",
+                          "color": "green",
+                          "index": 0
+                        },
+                        "1": {
+                          "text": "Collector error",
+                          "color": "red",
+                          "index": 1
+                        },
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-14": {
+        "kind": "Panel",
+        "spec": {
+          "id": 14,
+          "title": "Last Successful Backup",
+          "description": "Completion time of the last successful cato backup to the NAS.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (\n      (homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} >= 0) <= timestamp(homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"})\n    ) * 1000\n  )\n  and (\n    timestamp(homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"node\",instance=\"node_exporter:9100\"})\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"node\",instance=\"node_exporter:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"node\",instance=\"node_exporter:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"postgresql\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"grafana\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"application-config\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "last"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dateTimeAsIso",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "0": {
+                          "text": "Never recorded",
+                          "color": "#808080",
+                          "index": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "postgresql"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "PostgreSQL"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "grafana"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Grafana"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "application-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Application configuration"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-15": {
+        "kind": "Panel",
+        "spec": {
+          "id": 15,
+          "title": "Backup Age",
+          "description": "Time since the last successful backup. PostgreSQL warns at 24 hours and Grafana at seven days. Configuration backups run when needed.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (time() - (\n      (homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} > 0) <= timestamp(homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"})\n    ))\n    or on (job, instance, dataset) ((homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} == 0) - 2)\n  )\n  and (\n    timestamp(homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"node\",instance=\"node_exporter:9100\"})\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"node\",instance=\"node_exporter:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"node\",instance=\"node_exporter:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"postgresql\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"grafana\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"application-config\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "last"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dtdurations",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "-2": {
+                          "text": "Never recorded",
+                          "color": "#808080",
+                          "index": 1
+                        }
+                      }
+                    }
+                  ],
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "#808080",
+                        "value": null
+                      }
+                    ]
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "postgresql"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "PostgreSQL"
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "#808080",
+                              "value": null
+                            },
+                            {
+                              "color": "orange",
+                              "value": 86400
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "grafana"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Grafana"
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "#808080",
+                              "value": null
+                            },
+                            {
+                              "color": "orange",
+                              "value": 604800
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "application-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Application configuration"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-16": {
+        "kind": "Panel",
+        "spec": {
+          "id": 16,
+          "title": "Last Successful Validation",
+          "description": "Time of the validation associated with the last successful backup workflow.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (\n      (homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} >= 0) <= timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"})\n    ) * 1000\n  )\n  and (\n    timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"node\",instance=\"node_exporter:9100\"})\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"node\",instance=\"node_exporter:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"node\",instance=\"node_exporter:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"postgresql\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"grafana\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"application-config\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "last"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dateTimeAsIso",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "0": {
+                          "text": "Never recorded",
+                          "color": "#808080",
+                          "index": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "postgresql"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "PostgreSQL"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "grafana"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Grafana"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "application-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Application configuration"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-17": {
+        "kind": "Panel",
+        "spec": {
+          "id": 17,
+          "title": "Last Validation Age",
+          "description": "Time since the validation associated with the last successful backup workflow.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (time() - (\n      (homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} > 0) <= timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"})\n    ))\n    or on (job, instance, dataset) ((homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} == 0) - 2)\n  )\n  and (\n    timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"node\",instance=\"node_exporter:9100\"})\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"node\",instance=\"node_exporter:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"node\",instance=\"node_exporter:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"postgresql\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"grafana\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"application-config\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "last"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dtdurations",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "-2": {
+                          "text": "Never recorded",
+                          "color": "#808080",
+                          "index": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "postgresql"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "PostgreSQL"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "grafana"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Grafana"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "application-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Application configuration"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-18": {
+        "kind": "Panel",
+        "spec": {
+          "id": 18,
+          "title": "Last Run Status",
+          "description": "Outcome of the latest recorded run. Success requires a valid run time and positive backup and validation timestamps.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (homelab_backup_last_run_success{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} == 0)\n    or on (job, instance, dataset) (\n      (homelab_backup_last_run_success{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} == 1)\n      and on (job, instance, dataset) (\n        (\n          (homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} > 0) <= timestamp(homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"})\n        )\n        and (\n          timestamp(homelab_backup_last_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"node\",instance=\"node_exporter:9100\"})\n        )\n      )\n      and on (job, instance, dataset) (\n        (\n          (homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} > 0) <= timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"})\n        )\n        and (\n          timestamp(homelab_backup_last_check_success_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"node\",instance=\"node_exporter:9100\"})\n        )\n      )\n    )\n  )\n  and (\n    timestamp(homelab_backup_last_run_success{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"node\",instance=\"node_exporter:9100\"})\n  )\n  and on (job, instance, dataset) (\n    (\n      (homelab_backup_last_run_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} > 0) <= timestamp(homelab_backup_last_run_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"})\n    )\n    and (\n      timestamp(homelab_backup_last_run_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"node\",instance=\"node_exporter:9100\"})\n    )\n  )\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"node\",instance=\"node_exporter:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"node\",instance=\"node_exporter:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"postgresql\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"grafana\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"application-config\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "last"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        },
+                        "0": {
+                          "text": "Failed",
+                          "color": "red",
+                          "index": 1
+                        },
+                        "1": {
+                          "text": "Succeeded",
+                          "color": "green",
+                          "index": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "postgresql"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "PostgreSQL"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "grafana"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Grafana"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "application-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Application configuration"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-19": {
+        "kind": "Panel",
+        "spec": {
+          "id": 19,
+          "title": "Last Run Timestamp",
+          "description": "Completion time of the latest recorded backup run.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(\n  (\n    (\n      (homelab_backup_last_run_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"} > 0) <= timestamp(homelab_backup_last_run_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"})\n    )\n    and (\n      timestamp(homelab_backup_last_run_timestamp_seconds{job=\"node\",instance=\"node_exporter:9100\",dataset=~\"postgresql|grafana|application-config|host-config\"}) == on (job, instance) group_left timestamp(up{job=\"node\",instance=\"node_exporter:9100\"})\n    )\n  ) * 1000\n  and on (job, instance) (\n    (node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"} == 0)\n    and (\n      timestamp(node_textfile_scrape_error{job=\"node\",instance=\"node_exporter:9100\"})\n      == on (job, instance) (\n        timestamp(up{job=\"node\",instance=\"node_exporter:9100\"}) >= time() - 60\n        and on (job, instance) (up{job=\"node\",instance=\"node_exporter:9100\"} == 1)\n      )\n    )\n  )\n)\nor on (dataset) label_replace(vector(-1), \"dataset\", \"postgresql\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"grafana\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"application-config\", \"__name__\", \".*\")\nor on (dataset) label_replace(vector(-1), \"dataset\", \"host-config\", \"__name__\", \".*\")",
+                        "instant": true,
+                        "range": false,
+                        "legendFormat": "{{dataset}}"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.1.1",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "last"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value_and_name",
+                "wideLayout": false
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "dateTimeAsIso",
+                  "noValue": "No data",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "-1": {
+                          "text": "No data",
+                          "color": "#808080",
+                          "index": 0
+                        }
+                      }
+                    }
+                  ]
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "postgresql"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "PostgreSQL"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "grafana"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Grafana"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "application-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Application configuration"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "host-config"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Host configuration"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "layout": {
+      "kind": "GridLayout",
+      "spec": {
+        "items": [
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 0,
+              "width": 8,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-1"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 8,
+              "y": 0,
+              "width": 8,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-2"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 16,
+              "y": 0,
+              "width": 8,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-3"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 5,
+              "width": 8,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-5"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 8,
+              "y": 5,
+              "width": 8,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-4"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 16,
+              "y": 5,
+              "width": 8,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-13"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 10,
+              "width": 12,
+              "height": 6,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-6"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 10,
+              "width": 12,
+              "height": 6,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-7"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 16,
+              "width": 24,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-8"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 23,
+              "width": 24,
+              "height": 4,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-20"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 27,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-14"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 27,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-15"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 34,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-16"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 34,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-17"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 41,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-18"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 41,
+              "width": 12,
+              "height": 7,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-19"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "links": [],
+    "liveNow": false,
+    "preload": false,
+    "tags": [],
+    "timeSettings": {
+      "timezone": "browser",
+      "from": "now-6h",
+      "to": "now",
+      "autoRefresh": "",
+      "autoRefreshIntervals": [
+        "5s",
+        "10s",
+        "30s",
+        "1m",
+        "5m",
+        "15m",
+        "30m",
+        "1h",
+        "2h",
+        "1d"
+      ],
+      "hideTimepicker": false,
+      "fiscalYearStartMonth": 0
+    },
+    "title": "cato Overview",
+    "variables": [],
+    "preferences": {
+      "layout": {
+        "kind": "GridLayout",
+        "spec": {
+          "items": []
+        }
+      }
+    }
+  }
+}

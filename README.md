@@ -203,7 +203,7 @@ homelab-platform/
 │   │       └── proxmox-backup.test.yml
 │   └── grafana/
 │       ├── dashboards/
-│       │   ├── homelab-overview.json
+│       │   ├── rpi-01-overview.json
 │       │   ├── nas-01-overview.json
 │       │   ├── pve-01-overview.json
 │       │   └── vm-docker-01-overview.json
@@ -735,14 +735,11 @@ The NAS and Proxmox exporters provide restricted scrape endpoints for cato. Use 
 
 Grafana uses a provisioned Prometheus data source.
 
-`Homelab Overview` displays the following cato and application metrics. [Dashboard definition](monitoring/grafana/dashboards/homelab-overview.json)
+`cato Overview` shows cato host, container, and backup metrics. [Dashboard definition](monitoring/grafana/dashboards/rpi-01-overview.json)
 
-- Raspberry Pi CPU, memory, load, root filesystem usage, and uptime
+- Raspberry Pi scrape availability, CPU, memory, load, root filesystem usage, and uptime
 - Container CPU, memory, and network activity
-- FastAPI request rate
-- HTTP status classes
-- Request latency percentiles
-- FastAPI process memory
+- Backup and validation history, latest run outcome, and textfile collector status for cato's primary NAS backups
 
 [vm-docker-01 Overview](monitoring/grafana/dashboards/vm-docker-01-overview.json) shows host and container metrics for the Docker VM.
 
@@ -836,6 +833,8 @@ Expect four gauges for each of `vm-100`, `vm-101`, and `host-config`. Use `times
 
 VM backup alerts use a rolling seven days since successful backup validation completed. The weekly start is Sunday at 04:30 Europe/Berlin. Daylight-saving changes and run duration can cause the threshold to be crossed before the next validation completes. Host configuration backups are change-based and their ages are informational. VM validation is VMA archive verification, and host configuration validation is a full Restic repository integrity check. A successful restore requires its own test. [Proxmox backup telemetry](docs/architecture.md#proxmox-backup-telemetry)
 
+For cato, query `node_textfile_scrape_error{job="node",instance="node_exporter:9100"}` and `{__name__=~"homelab_backup_last_.*",job="node",instance="node_exporter:9100"}`. Expect 16 gauges across four datasets. Local monitoring can point `CATO_METRICS_DIR` at a disposable directory. An empty directory shows **No data** for all four datasets. [Cato backup telemetry](docs/architecture.md#cato-backup-telemetry)
+
 ### Monitoring Validation
 
 From the repository root, validate both Compose configurations and the deployment script syntax.
@@ -864,12 +863,14 @@ For the Prometheus checks on Fedora with SELinux, use Bash to create and validat
   promtool_docker check config /etc/prometheus/prometheus.yml
   promtool_docker check rules /etc/prometheus/rules/nas-backup.yml
   promtool_docker check rules /etc/prometheus/rules/proxmox-backup.yml
+  promtool_docker check rules /etc/prometheus/rules/cato-backup.yml
   promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
   promtool_docker test rules /etc/prometheus/tests/proxmox-backup.test.yml
+  promtool_docker test rules /etc/prometheus/tests/cato-backup.test.yml
 )
 ```
 
-The container user override and private SELinux label apply only to the disposable validation environment. The repository and production mounts keep their existing settings. The Ubuntu GitHub Actions runner uses the repository directory as a read-only bind mount and the image's default user. Both workflows use `prom/prometheus:v3.13.1` and network-isolated validation containers. Both permanent suites use synthetic samples and run without production exporter access. [NAS tests](monitoring/prometheus/tests/nas-backup.test.yml) · [Proxmox tests](monitoring/prometheus/tests/proxmox-backup.test.yml)
+The container user override and private SELinux label apply only to the disposable validation environment. The repository and production mounts keep their existing settings. The Ubuntu GitHub Actions runner uses the repository directory as a read-only bind mount and the image's default user. Both workflows use `prom/prometheus:v3.13.1` and network-isolated validation containers. All rule suites use synthetic samples. [NAS tests](monitoring/prometheus/tests/nas-backup.test.yml) · [Proxmox tests](monitoring/prometheus/tests/proxmox-backup.test.yml) · [Cato tests](monitoring/prometheus/tests/cato-backup.test.yml)
 
 ## Local Development
 
