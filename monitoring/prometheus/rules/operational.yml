@@ -1,0 +1,89 @@
+groups:
+  - name: operational
+    rules:
+      - alert: DockerVMUnavailable
+        expr: |
+          absent(
+            (timestamp(up{job="vm-docker-01-node",instance="192.168.188.21:9100"}) >= time() - 60)
+            and on (job, instance) (up{job="vm-docker-01-node",instance="192.168.188.21:9100"} == 1)
+          )
+        for: 2m
+        labels:
+          severity: critical
+          host: vm-docker-01
+          job: vm-docker-01-node
+          instance: '192.168.188.21:9100'
+        annotations:
+          summary: Docker VM Node Exporter scrape unavailable
+          description: >-
+            For at least 2 minutes, the latest scrape of 192.168.188.21:9100 has been
+            unsuccessful, missing, or older than 60 seconds. Check the target and its latest scrape error.
+
+      - alert: BackendUnavailable
+        expr: |
+          absent(
+            (timestamp(up{job="backend",instance="backend:8000"}) >= time() - 60)
+            and on (job, instance) (up{job="backend",instance="backend:8000"} == 1)
+          )
+        for: 2m
+        labels:
+          severity: critical
+          host: cato
+          job: backend
+          instance: 'backend:8000'
+        annotations:
+          summary: Backend metrics scrape unavailable
+          description: >-
+            For at least 2 minutes, the latest scrape of backend:8000/metrics has been
+            unsuccessful, missing, or older than 60 seconds. Check the target and its latest scrape error.
+
+      # Use the same successful scrape for both gauges. The ratio filter rejects
+      # availability above capacity or non-finite results.
+      - record: homelab:filesystem_used_percent
+        expr: |
+          label_replace(
+            label_replace(
+              100 * (1 - (
+                ((node_filesystem_avail_bytes >= 0) / ((node_filesystem_size_bytes > 0) < +Inf)) <= 1
+              ))
+              and (timestamp(node_filesystem_avail_bytes) == timestamp(node_filesystem_size_bytes))
+              and (
+                timestamp(node_filesystem_size_bytes) == on (job, instance) group_left () (
+                  (timestamp(up) >= time() - 60) and on (job, instance) (up == 1)
+                )
+              )
+              and (
+                node_filesystem_size_bytes{job="node",instance="node_exporter:9100",mountpoint="/",fstype="ext4"}
+                or node_filesystem_size_bytes{job="node",instance="node_exporter:9100",mountpoint="/boot/firmware",fstype="vfat"}
+                or node_filesystem_size_bytes{job="nas-01-node",instance="192.168.188.11:9100",mountpoint=~"/|/srv/dev-disk-by-uuid-e26c44c4-02cf-452b-b463-1768317ed748",fstype="ext4"}
+                or node_filesystem_size_bytes{job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/boot/efi",fstype="vfat"}
+                or node_filesystem_size_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/",fstype="ext4"}
+                or node_filesystem_size_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/boot/efi",fstype="vfat"}
+                or node_filesystem_size_bytes{job="vm-docker-01-node",instance="192.168.188.21:9100",mountpoint="/",fstype="ext4"}
+              ),
+              "host", "$1", "job", "(.+)-node"
+            ),
+            "host", "cato", "job", "node"
+          )
+
+      - alert: FilesystemSpaceLow
+        expr: homelab:filesystem_used_percent > 85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Low filesystem space on {{ $labels.host }} at {{ $labels.mountpoint }}'
+          description: >-
+            Filesystem usage has been above 85% for at least 15 minutes
+            ({{ printf "%.1f" $value }}% used).
+
+      - alert: FilesystemSpaceCritical
+        expr: homelab:filesystem_used_percent > 95
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Critical filesystem space on {{ $labels.host }} at {{ $labels.mountpoint }}'
+          description: >-
+            Filesystem usage has been above 95% for at least 5 minutes
+            ({{ printf "%.1f" $value }}% used).

@@ -747,15 +747,24 @@ Before merging a rollout to `main`, provision `/etc/homelab-platform/alertmanage
 
 Use restrictive host permissions, such as `0750` for the directory and `0640` for the files, with ownership or group access that lets the image's `nobody` user read both files. Compose mounts the directory read-only and requires it to exist. Maintain the live configuration separately from the Git checkout and include it and the password file in protected configuration backups. CI checks the example, and the deployment script checks the live YAML and password-file access before starting services.
 
-For a config update, stage `alertmanager.next.yml` in the same directory with the live file's permissions. Check it from the deployment checkout, replace `alertmanager.yml` atomically, and reload over loopback. Keep the previous file so you can restore it and repeat the reload if needed.
+For a config update, stage `alertmanager.next.yml` in the same directory with the live file's ownership and permissions. Apply the route, receiver, and inhibition changes to a copy of the live configuration, using the existing SMTP settings and operator address. Keep a protected rollback copy. Stage and verify the maintenance route before deploying its Prometheus rule so the reminder goes directly to its dedicated receiver.
 
 ```bash
 docker compose exec -T alertmanager /bin/amtool check-config /etc/alertmanager/alertmanager.next.yml
-# After a successful check, move alertmanager.next.yml over alertmanager.yml on the host.
+docker compose exec -T alertmanager /bin/amtool config routes test \
+  --config.file=/etc/alertmanager/alertmanager.next.yml --verify.receivers=maintenance-email \
+  alertname=MonthlyMaintenanceReminder maintenance=monthly severity=info
+docker compose exec -T alertmanager /bin/amtool config routes test \
+  --config.file=/etc/alertmanager/alertmanager.next.yml --verify.receivers=email \
+  alertname=NASUnavailable host=nas-01 severity=critical
+# After both routing checks pass, atomically rename alertmanager.next.yml over alertmanager.yml on the host.
 curl -fsS -X POST http://127.0.0.1:9093/-/reload
+curl -fsS http://127.0.0.1:9093/-/ready
 ```
 
-After the first rollout, check `http://127.0.0.1:9093/-/ready` from cato and verify that Prometheus lists `alertmanager:9093` in `/api/v1/alertmanagers`. On a healthy stack, expect 9/9 scrape targets up, 16/16 alert rules healthy, and zero active alerts. To test email, submit one self-expiring alert from an SSH session on cato.
+Check `docker compose logs --since 5m alertmanager` for the reload result. If the reload fails, atomically restore the protected copy and repeat the reload and readiness checks. For a full rollback after deployment, remove the reminder rule and let any active reminder expire before removing its route.
+
+After rollout, verify that Prometheus lists `alertmanager:9093` in `/api/v1/alertmanagers`. On a healthy stack, expect 9/9 scrape targets up, eight filesystem utilization series, and 21 healthy alert rules (20 incidents and one reminder). To test incident email, submit one self-expiring alert from an SSH session on cato.
 
 ```bash
 test_host="smtp-test-$(date -u +%s)"
@@ -767,7 +776,30 @@ curl -fsS -H 'Content-Type: application/json' --data-binary @- \
 EOF
 ```
 
-Expect one firing email after about a minute and one resolved email on the next 15-minute group interval. The test needs no rule changes or service restarts. A complete cato outage stops alert evaluation and email delivery because Prometheus and Alertmanager both run there.
+Expect one firing email after about a minute and one resolved email on the next 15-minute group interval. For a maintenance test, use a distinct name such as `MonthlyMaintenanceReminderTest` with `maintenance="monthly"` and `severity="info"`. Expect one firing email and no resolved email. A complete cato outage stops alert evaluation and email delivery because Prometheus and Alertmanager both run there.
+
+### Operational Alerts
+
+Incident email groups by host and severity with a one-minute initial wait, 15-minute group interval, 24-hour repeat interval, and resolved notifications. `DockerVMUnavailable` and `BackendUnavailable` fire after two minutes without a fresh, successful scrape (latest `up` is zero, missing, or older than 60 seconds). The Docker VM rule checks Node Exporter. The backend rule checks `/metrics`, so database-backed requests or the frontend can fail even while the scrape succeeds.
+
+`FilesystemSpaceLow` fires above 85% for 15 minutes. `FilesystemSpaceCritical` fires above 95% for five minutes and suppresses warning notifications for the same `host`, `instance`, and `mountpoint` while critical is firing. An earlier warning may already have reached the operator. Query `homelab:filesystem_used_percent` to inspect the allowlist. It uses `100 * (1 - available / size)` and requires valid gauges from the same recent, successful scrape. An absent series means capacity is unknown.
+
+| Host | Scrape job | Instance | Mountpoint | Type |
+| --- | --- | --- | --- | --- |
+| `cato` | `node` | `node_exporter:9100` | `/` | `ext4` |
+| `cato` | `node` | `node_exporter:9100` | `/boot/firmware` | `vfat` |
+| `nas-01` | `nas-01-node` | `192.168.188.11:9100` | `/` | `ext4` |
+| `nas-01` | `nas-01-node` | `192.168.188.11:9100` | `/boot/efi` | `vfat` |
+| `nas-01` | `nas-01-node` | `192.168.188.11:9100` | `/srv/dev-disk-by-uuid-e26c44c4-02cf-452b-b463-1768317ed748` | `ext4` |
+| `pve-01` | `pve-01-node` | `192.168.188.10:9100` | `/` | `ext4` |
+| `pve-01` | `pve-01-node` | `192.168.188.10:9100` | `/boot/efi` | `vfat` |
+| `vm-docker-01` | `vm-docker-01-node` | `192.168.188.21:9100` | `/` | `ext4` |
+
+### Monthly Maintenance Reminder
+
+`MonthlyMaintenanceReminder` becomes active from 08:00 through 08:09:59 UTC on the first day of each month. The dedicated email receiver matches `maintenance="monthly"` and `severity="info"`. It sends one email on the first evaluation and delivery cycle under normal operation. It groups by alert name, has no initial wait, checks updates every five minutes, and allows repeats only after 24 hours. The receiver suppresses resolved mail. The email checklist is for the operator to carry out manually.
+
+A short interruption can delay delivery if the stack recovers within the window. An outage spanning the window can skip that month, with no automatic catch-up. Lost Alertmanager notification state or ambiguous SMTP delivery can produce a duplicate.
 
 ### Grafana Dashboards
 
@@ -884,7 +916,7 @@ docker compose --env-file .env.example --profile monitoring config --quiet
 bash -n scripts/deploy.sh
 ```
 
-For Alertmanager syntax validation, use the isolated `amtool check-config` step in the [CI workflow](.github/workflows/ci.yml) with the checked-in example.
+For Alertmanager syntax and receiver routing validation, use the isolated `amtool` step in the [CI workflow](.github/workflows/ci.yml) with the checked-in example.
 
 For the Prometheus checks on Fedora with SELinux, use Bash to create and validate a disposable copy.
 
@@ -905,9 +937,11 @@ For the Prometheus checks on Fedora with SELinux, use Bash to create and validat
   promtool_docker check rules /etc/prometheus/rules/nas-backup.yml
   promtool_docker check rules /etc/prometheus/rules/proxmox-backup.yml
   promtool_docker check rules /etc/prometheus/rules/cato-backup.yml
+  promtool_docker check rules /etc/prometheus/rules/operational.yml /etc/prometheus/rules/maintenance.yml
   promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
   promtool_docker test rules /etc/prometheus/tests/proxmox-backup.test.yml
   promtool_docker test rules /etc/prometheus/tests/cato-backup.test.yml
+  promtool_docker test rules /etc/prometheus/tests/operational.test.yml /etc/prometheus/tests/maintenance.test.yml
 )
 ```
 

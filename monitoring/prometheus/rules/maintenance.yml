@@ -1,0 +1,19 @@
+groups:
+  - name: maintenance
+    rules:
+      - alert: MonthlyMaintenanceReminder
+        expr: |
+          vector(1)
+          and on () (day_of_month() == 1)
+          and on () (hour() == 8)
+          and on () (minute() < 10)
+        labels:
+          maintenance: monthly
+          severity: info
+        annotations:
+          summary: Monthly homelab maintenance reminder
+          description: >-
+            Review backup results. Verify independent Fedora backup copies.
+            Perform full Restic integrity checks. Review retention and dry-runs.
+            Review storage health and available capacity. Review relevant system and security updates.
+            Review protected configuration backups, including Alertmanager configuration and SMTP credentials.
