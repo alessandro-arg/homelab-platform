@@ -150,17 +150,31 @@ jobs:
           promtool_docker check rules /etc/prometheus/rules/nas-backup.yml
           promtool_docker check rules /etc/prometheus/rules/proxmox-backup.yml
           promtool_docker check rules /etc/prometheus/rules/cato-backup.yml
+          promtool_docker check rules /etc/prometheus/rules/operational.yml /etc/prometheus/rules/maintenance.yml
           promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
           promtool_docker test rules /etc/prometheus/tests/proxmox-backup.test.yml
           promtool_docker test rules /etc/prometheus/tests/cato-backup.test.yml
+          promtool_docker test rules /etc/prometheus/tests/operational.test.yml /etc/prometheus/tests/maintenance.test.yml
 
       - name: Validate Alertmanager configuration
         run: |
           alertmanager_image="$(docker compose --profile monitoring config --images alertmanager)"
-          docker run --rm --network none \
-            --entrypoint /bin/amtool \
-            --mount "type=bind,src=$PWD/monitoring/alertmanager,dst=/etc/alertmanager,readonly" \
-            "$alertmanager_image" check-config /etc/alertmanager/alertmanager.example.yml
+          amtool_docker() {
+            docker run --rm --network none \
+              --entrypoint /bin/amtool \
+              --mount "type=bind,src=$PWD/monitoring/alertmanager,dst=/etc/alertmanager,readonly" \
+              "$alertmanager_image" "$@"
+          }
+          config=/etc/alertmanager/alertmanager.example.yml
+          amtool_docker check-config "$config"
+          amtool_docker config routes test --config.file="$config" --verify.receivers=maintenance-email \
+            alertname=MonthlyMaintenanceReminder maintenance=monthly severity=info
+          amtool_docker config routes test --config.file="$config" --verify.receivers=email \
+            alertname=MonthlyMaintenanceReminder severity=info
+          amtool_docker config routes test --config.file="$config" --verify.receivers=email \
+            alertname=FilesystemSpaceLow maintenance=monthly severity=warning
+          amtool_docker config routes test --config.file="$config" --verify.receivers=email \
+            alertname=NASUnavailable host=nas-01 severity=critical
 
       - name: Validate containerized application
         run: bash scripts/validate-containers.sh

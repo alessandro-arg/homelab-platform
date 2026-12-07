@@ -1,0 +1,328 @@
+rule_files:
+  - ../rules/operational.yml
+evaluation_interval: 15s
+
+tests:
+  - name: failed_scrapes_fire_after_two_minutes_and_resolve_on_recovery
+    input_series:
+      - series: &vm_up 'up{job="vm-docker-01-node",instance="192.168.188.21:9100"}'
+        values: &failed_then_recovered '0x8 1x4'
+      - series: &backend_up 'up{job="backend",instance="backend:8000"}'
+        values: *failed_then_recovered
+    alert_rule_test:
+      - eval_time: 1m45s
+        alertname: DockerVMUnavailable
+        exp_alerts: []
+      - eval_time: 1m45s
+        alertname: BackendUnavailable
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: DockerVMUnavailable
+        exp_alerts: &vm_unavailable
+          - exp_labels:
+              host: vm-docker-01
+              instance: '192.168.188.21:9100'
+              job: vm-docker-01-node
+              severity: critical
+            exp_annotations:
+              summary: Docker VM Node Exporter scrape unavailable
+              description: >-
+                For at least 2 minutes, the latest scrape of 192.168.188.21:9100 has been
+                unsuccessful, missing, or older than 60 seconds. Check the target and its latest scrape error.
+      - eval_time: 2m
+        alertname: BackendUnavailable
+        exp_alerts: &backend_unavailable
+          - exp_labels:
+              host: cato
+              instance: 'backend:8000'
+              job: backend
+              severity: critical
+            exp_annotations:
+              summary: Backend metrics scrape unavailable
+              description: >-
+                For at least 2 minutes, the latest scrape of backend:8000/metrics has been
+                unsuccessful, missing, or older than 60 seconds. Check the target and its latest scrape error.
+      - eval_time: 2m15s
+        alertname: DockerVMUnavailable
+        exp_alerts: []
+      - eval_time: 2m15s
+        alertname: BackendUnavailable
+        exp_alerts: []
+
+  - name: other_healthy_scrapes_do_not_hide_missing_targets
+    input_series:
+      - series: 'up{job="vm-docker-01-cadvisor",instance="192.168.188.21:8081"}'
+        values: '1x8'
+      - series: 'up{job="backend",instance="other-backend:8000"}'
+        values: '1x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: DockerVMUnavailable
+        exp_alerts: *vm_unavailable
+      - eval_time: 2m
+        alertname: BackendUnavailable
+        exp_alerts: *backend_unavailable
+
+  - name: stale_success_starts_the_hold_after_sixty_seconds
+    input_series:
+      - series: *vm_up
+        values: '1'
+      - series: *backend_up
+        values: '1'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname=~"DockerVMUnavailable|BackendUnavailable"}'
+        eval_time: 1m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: DockerVMUnavailable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: BackendUnavailable
+        exp_alerts: []
+      - eval_time: 3m15s
+        alertname: DockerVMUnavailable
+        exp_alerts: *vm_unavailable
+      - eval_time: 3m15s
+        alertname: BackendUnavailable
+        exp_alerts: *backend_unavailable
+
+  - name: filesystem_thresholds_have_independent_holds
+    input_series:
+      - series: &cato_up 'up{job="node",instance="node_exporter:9100"}'
+        values: '1x83'
+      - series: &cato_root_size 'node_filesystem_size_bytes{job="node",instance="node_exporter:9100",mountpoint="/",fstype="ext4",device="/dev/root"}'
+        values: '1000x83'
+      - series: &cato_root_avail 'node_filesystem_avail_bytes{job="node",instance="node_exporter:9100",mountpoint="/",fstype="ext4",device="/dev/root"}'
+        # 85% at 0s, 95% from 15s, 96% from 15m30s, 80% from 20m45s.
+        values: '150 50x60 40x20 200'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="FilesystemSpaceLow"}'
+        eval_time: 0s
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: FilesystemSpaceLow
+        exp_alerts: []
+      - eval_time: 15m15s
+        alertname: FilesystemSpaceLow
+        exp_alerts:
+          - exp_labels:
+              host: cato
+              instance: 'node_exporter:9100'
+              job: node
+              mountpoint: /
+              fstype: ext4
+              device: /dev/root
+              severity: warning
+            exp_annotations:
+              summary: Low filesystem space on cato at /
+              description: Filesystem usage has been above 85% for at least 15 minutes (95.0% used).
+      - eval_time: 15m15s
+        alertname: FilesystemSpaceCritical
+        exp_alerts: []
+      - eval_time: 20m15s
+        alertname: FilesystemSpaceCritical
+        exp_alerts: []
+      - eval_time: 20m30s
+        alertname: FilesystemSpaceCritical
+        exp_alerts:
+          - exp_labels:
+              host: cato
+              instance: 'node_exporter:9100'
+              job: node
+              mountpoint: /
+              fstype: ext4
+              device: /dev/root
+              severity: critical
+            exp_annotations:
+              summary: Critical filesystem space on cato at /
+              description: Filesystem usage has been above 95% for at least 5 minutes (96.0% used).
+      - eval_time: 20m45s
+        alertname: FilesystemSpaceCritical
+        exp_alerts: []
+      - eval_time: 20m45s
+        alertname: FilesystemSpaceLow
+        exp_alerts: []
+
+  - name: filesystem_gauges_require_valid_values_and_same_successful_scrape
+    input_series:
+      - series: *cato_up
+        values: '1x11 0 1x2'
+      - series: *cato_root_size
+        values: '100 0 -100 NaN +Inf 100x4 _ 100x3'
+      - series: *cato_root_avail
+        values: '10 5 5 5 5 -1 101 +Inf NaN 0 5 _ 5 5 100'
+    promql_expr_test:
+      - expr: &filesystem_used homelab:filesystem_used_percent
+        eval_time: 0s
+        exp_samples:
+          - labels: &cato_root_used 'homelab:filesystem_used_percent{job="node",host="cato",instance="node_exporter:9100",mountpoint="/",fstype="ext4",device="/dev/root"}'
+            value: 90
+      - expr: *filesystem_used
+        eval_time: 15s  # Zero size.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 30s  # Negative size.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 45s  # NaN size.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 1m  # Infinite size.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 1m15s  # Negative availability.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 1m30s  # Availability above size.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 1m45s  # Infinite availability.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 2m  # NaN availability.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 2m15s  # Zero availability is valid.
+        exp_samples:
+          - labels: *cato_root_used
+            value: 100
+      - expr: *filesystem_used
+        eval_time: 2m30s  # Size from an earlier scrape.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 2m45s  # Availability from an earlier scrape.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 3m  # Failed scrape.
+        exp_samples: []
+      - expr: *filesystem_used
+        eval_time: 3m15s  # Successful scrape resumes.
+        exp_samples:
+          - labels: *cato_root_used
+            value: 95
+      - expr: *filesystem_used
+        eval_time: 3m30s  # Availability equal to size is valid.
+        exp_samples:
+          - labels: *cato_root_used
+            value: 0
+
+  - name: filesystem_gauges_expire_with_the_scrape
+    input_series:
+      - series: *cato_up
+        values: '1'
+      - series: *cato_root_size
+        values: '100'
+      - series: *cato_root_avail
+        values: '5'
+    promql_expr_test:
+      - expr: *filesystem_used
+        eval_time: 1m
+        exp_samples:
+          - labels: *cato_root_used
+            value: 95
+      - expr: *filesystem_used
+        eval_time: 1m15s
+        exp_samples: []
+
+  - name: filesystem_allowlist_requires_exact_target_mount_and_type
+    input_series:
+      - series: 'up{job="node",instance="node_exporter:9100"}'
+        values: '1'
+      - series: 'up{job="nas-01-node",instance="192.168.188.11:9100"}'
+        values: '1'
+      - series: 'up{job="pve-01-node",instance="192.168.188.10:9100"}'
+        values: '1'
+      - series: 'up{job="vm-docker-01-node",instance="192.168.188.21:9100"}'
+        values: '1'
+      - series: 'up{job="vm-docker-01-node",instance="192.168.188.99:9100"}'
+        values: '1'
+      - series: 'node_filesystem_size_bytes{job="node",instance="node_exporter:9100",mountpoint="/",fstype="ext4"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="node",instance="node_exporter:9100",mountpoint="/",fstype="ext4"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="node",instance="node_exporter:9100",mountpoint="/boot/firmware",fstype="vfat"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="node",instance="node_exporter:9100",mountpoint="/boot/firmware",fstype="vfat"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/",fstype="ext4"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/",fstype="ext4"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/boot/efi",fstype="vfat"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/boot/efi",fstype="vfat"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/srv/dev-disk-by-uuid-e26c44c4-02cf-452b-b463-1768317ed748",fstype="ext4"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/srv/dev-disk-by-uuid-e26c44c4-02cf-452b-b463-1768317ed748",fstype="ext4"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/",fstype="ext4"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/",fstype="ext4"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/boot/efi",fstype="vfat"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/boot/efi",fstype="vfat"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="vm-docker-01-node",instance="192.168.188.21:9100",mountpoint="/",fstype="ext4"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="vm-docker-01-node",instance="192.168.188.21:9100",mountpoint="/",fstype="ext4"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="node",instance="node_exporter:9100",mountpoint="/run",fstype="tmpfs"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="node",instance="node_exporter:9100",mountpoint="/run",fstype="tmpfs"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="node",instance="node_exporter:9100",mountpoint="/",fstype="overlay"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="node",instance="node_exporter:9100",mountpoint="/",fstype="overlay"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="node",instance="node_exporter:9100",mountpoint="/snap/core/1",fstype="squashfs"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="node",instance="node_exporter:9100",mountpoint="/snap/core/1",fstype="squashfs"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/etc/pve",fstype="fuse"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/etc/pve",fstype="fuse"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/var/lib/lxcfs",fstype="fuse.lxcfs"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/var/lib/lxcfs",fstype="fuse.lxcfs"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/boot/efi",fstype="ext4"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/boot/efi",fstype="ext4"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/srv/dev-disk-by-uuid-e26c44c4-02cf-452b-b463-1768317ed748",fstype="ext4"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/srv/dev-disk-by-uuid-e26c44c4-02cf-452b-b463-1768317ed748",fstype="ext4"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="vm-docker-01-node",instance="192.168.188.21:9100",mountpoint="/boot/firmware",fstype="vfat"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="vm-docker-01-node",instance="192.168.188.21:9100",mountpoint="/boot/firmware",fstype="vfat"}'
+        values: '10'
+      - series: 'node_filesystem_size_bytes{job="vm-docker-01-node",instance="192.168.188.99:9100",mountpoint="/",fstype="ext4"}'
+        values: '100'
+      - series: 'node_filesystem_avail_bytes{job="vm-docker-01-node",instance="192.168.188.99:9100",mountpoint="/",fstype="ext4"}'
+        values: '10'
+    promql_expr_test:
+      - expr: *filesystem_used
+        eval_time: 0s
+        exp_samples:
+          - labels: 'homelab:filesystem_used_percent{host="cato",job="node",instance="node_exporter:9100",mountpoint="/",fstype="ext4"}'
+            value: 90
+          - labels: 'homelab:filesystem_used_percent{host="cato",job="node",instance="node_exporter:9100",mountpoint="/boot/firmware",fstype="vfat"}'
+            value: 90
+          - labels: 'homelab:filesystem_used_percent{host="nas-01",job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/",fstype="ext4"}'
+            value: 90
+          - labels: 'homelab:filesystem_used_percent{host="nas-01",job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/boot/efi",fstype="vfat"}'
+            value: 90
+          - labels: 'homelab:filesystem_used_percent{host="nas-01",job="nas-01-node",instance="192.168.188.11:9100",mountpoint="/srv/dev-disk-by-uuid-e26c44c4-02cf-452b-b463-1768317ed748",fstype="ext4"}'
+            value: 90
+          - labels: 'homelab:filesystem_used_percent{host="pve-01",job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/",fstype="ext4"}'
+            value: 90
+          - labels: 'homelab:filesystem_used_percent{host="pve-01",job="pve-01-node",instance="192.168.188.10:9100",mountpoint="/boot/efi",fstype="vfat"}'
+            value: 90
+          - labels: 'homelab:filesystem_used_percent{host="vm-docker-01",job="vm-docker-01-node",instance="192.168.188.21:9100",mountpoint="/",fstype="ext4"}'
+            value: 90

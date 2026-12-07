@@ -1,0 +1,54 @@
+rule_files:
+  - ../rules/maintenance.yml
+evaluation_interval: 15s
+
+tests:
+  - name: fires_immediately_and_only_inside_first_day_window
+    start_timestamp: '2026-12-01T07:59:45Z'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: MonthlyMaintenanceReminder
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: MonthlyMaintenanceReminder
+        exp_alerts: &reminder
+          - exp_labels:
+              maintenance: monthly
+              severity: info
+            exp_annotations:
+              summary: Monthly homelab maintenance reminder
+              description: >-
+                Review backup results. Verify independent Fedora backup copies.
+                Perform full Restic integrity checks. Review retention and dry-runs.
+                Review storage health and available capacity. Review relevant system and security updates.
+                Review protected configuration backups, including Alertmanager configuration and SMTP credentials.
+      - eval_time: 10m
+        alertname: MonthlyMaintenanceReminder
+        exp_alerts: *reminder
+      - eval_time: 10m15s
+        alertname: MonthlyMaintenanceReminder
+        exp_alerts: []
+
+  - name: includes_the_last_second_of_the_window
+    start_timestamp: '2026-12-01T08:09:59Z'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: MonthlyMaintenanceReminder
+        exp_alerts: *reminder
+
+  - name: inactive_at_the_same_time_on_the_second_day
+    start_timestamp: '2026-12-02T08:00:00Z'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: MonthlyMaintenanceReminder
+        exp_alerts: []
+
+  - name: fires_again_across_the_year_boundary
+    start_timestamp: '2026-12-31T23:59:45Z'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: MonthlyMaintenanceReminder
+        exp_alerts: []
+      - eval_time: 8h15s
+        alertname: MonthlyMaintenanceReminder
+        exp_alerts: *reminder

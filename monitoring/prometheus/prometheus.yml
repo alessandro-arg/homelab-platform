@@ -12,6 +12,8 @@ rule_files:
   - rules/nas-backup.yml
   - rules/proxmox-backup.yml
   - rules/cato-backup.yml
+  - rules/operational.yml
+  - rules/maintenance.yml
 
 alerting:
   alertmanagers:
