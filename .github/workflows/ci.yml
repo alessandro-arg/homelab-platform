@@ -154,6 +154,14 @@ jobs:
           promtool_docker test rules /etc/prometheus/tests/proxmox-backup.test.yml
           promtool_docker test rules /etc/prometheus/tests/cato-backup.test.yml
 
+      - name: Validate Alertmanager configuration
+        run: |
+          alertmanager_image="$(docker compose --profile monitoring config --images alertmanager)"
+          docker run --rm --network none \
+            --entrypoint /bin/amtool \
+            --mount "type=bind,src=$PWD/monitoring/alertmanager,dst=/etc/alertmanager,readonly" \
+            "$alertmanager_image" check-config /etc/alertmanager/alertmanager.example.yml
+
       - name: Validate containerized application
         run: bash scripts/validate-containers.sh
 
