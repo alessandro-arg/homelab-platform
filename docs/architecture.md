@@ -361,9 +361,10 @@ The normal application stack contains four services:
 
 A separate `postgres_test` service is available through the `test` Compose profile for isolated PostgreSQL integration testing.
 
-An optional `monitoring` Compose profile adds four long-running monitoring services:
+An optional `monitoring` Compose profile adds five long-running monitoring services:
 
 - `prometheus` - metrics collection, local time-series storage, and rule evaluation
+- `alertmanager` - grouped email notifications for Prometheus alerts
 - `node_exporter` - Raspberry Pi host metrics
 - `cadvisor` - Docker container resource metrics
 - `grafana` - dashboards and visualization
@@ -715,7 +716,7 @@ The validation pipeline contains four independent jobs:
 
 Frontend validation installs the frontend dependencies, runs Oxlint, and verifies that the production Vite build succeeds.
 
-Container validation checks Compose with and without the monitoring profile, checks deployment script syntax, and runs `promtool check config`, `promtool check rules`, and `promtool test rules`. The Ubuntu runner mounts the complete Prometheus configuration directory read-only into `prom/prometheus:v3.13.1` with networking disabled. This makes the config, rule file, and test fixture available together. The rule tests use synthetic samples and require no private NAS access.
+Container validation checks Compose with and without the monitoring profile, checks deployment script syntax, and runs `promtool check config`, `promtool check rules`, and `promtool test rules`. The Ubuntu runner mounts the complete Prometheus configuration directory read-only into `prom/prometheus:v3.13.1` with networking disabled. The rule tests use synthetic samples. A separate network-isolated `amtool check-config` step validates the Alertmanager example.
 
 The same job runs the application stack smoke test to verify the backend, frontend, migration, health checks, and reverse-proxy path. The [local validation commands](../README.md#monitoring-validation) cover Compose and Prometheus checks, including the disposable SELinux mount used on Fedora.
 
@@ -755,7 +756,7 @@ Docker Compose
     |
     +--> Frontend / Nginx
     |
-    +--> Monitoring services (restart running Prometheus and check readiness)
+    +--> Monitoring services (check Alertmanager readiness, restart and check running Prometheus)
 ```
 
 The GitHub-hosted deployment runner authenticates to Tailscale using OpenID Connect workload identity rather than requiring a persistent self-hosted GitHub runner on the Raspberry Pi.
@@ -768,6 +769,7 @@ The deployment script refuses to continue when:
 - the checkout contains local changes
 - `origin/main` does not match the GitHub commit being deployed
 - the Git history cannot be fast-forwarded
+- monitoring is enabled and Alertmanager configuration, password-file access, or readiness fails
 - Prometheus is running after Compose starts the services and fails the restart or readiness check
 - Alembic migration fails
 - the backend does not become healthy
@@ -792,17 +794,18 @@ The metrics flow is:
 nas-01: publisher -> textfile -> Node Exporter ───────────┐
 pve-01: backup events -> textfiles -> Node Exporter ──────┤
 vm-docker-01: Node Exporter and cAdvisor ─────────────────┤
-cato: FastAPI, node_exporter, cAdvisor, self-scrape ──────┴──> Prometheus on cato
-                                                                   ├──> Native rule evaluation
+cato: FastAPI, exporters, Alertmanager, self-scrape ─────┴──> Prometheus on cato
+                                                                   ├──> Alerts to Alertmanager ──> SMTP provider
                                                                    └──> Grafana on cato ───> LAN client
 ```
 
-Four monitoring services run in cato's Compose project. Prometheus has eight configured scrape targets across cato, the Docker VM, the NAS, and Proxmox.
+Five monitoring services run in cato's Compose project. Prometheus has nine configured scrape targets across cato, the Docker VM, the NAS, and Proxmox.
 
 | Host         | Scrape job              | Endpoint              |
 | ------------ | ----------------------- | --------------------- |
 | cato         | `backend`               | `backend:8000`        |
 | cato         | `prometheus`            | `prometheus:9090`     |
+| cato         | `alertmanager`          | `alertmanager:9093`   |
 | cato         | `node`                  | `node_exporter:9100`  |
 | cato         | `cadvisor`              | `cadvisor:8080`       |
 | vm-docker-01 | `vm-docker-01-node`     | `192.168.188.21:9100` |
@@ -815,7 +818,7 @@ Prometheus therefore monitors:
 - FastAPI application behavior
 - Raspberry Pi host resources
 - Docker container resources, including the frontend container
-- Prometheus itself
+- Prometheus and Alertmanager
 - Docker VM host and container resources
 - NAS availability, system resources, and backup telemetry
 - Proxmox exporter availability, system resources, and backup telemetry
@@ -979,7 +982,7 @@ An alert is **inactive** when the condition is absent, **pending** while the con
 - An independently observed stale mtime can coexist with a collector error or invalid collector status. With a clean collector and fresh file, one invalid success timestamp can coexist with an overdue alert for the other operation. Both overdue alerts can fire together when both ages are valid.
 - Recovery clears an alert on the next evaluation that no longer matches. A recurrence begins a new hold. A failed scrape becoming missing preserves the availability alert's timer. The missing-metrics alert also keeps its timer if the invalid field changes while the condition remains true.
 
-Prometheus exposes alert state in its interface and API. This integration has no Alertmanager or automatic notification delivery. Any NAS-side email alerting is managed in the infrastructure repository. A complete cato or Prometheus outage prevents local evaluation. See [Monitoring Troubleshooting](../README.md#monitoring-troubleshooting) for operator access and diagnostic queries.
+Prometheus exposes alert state in its interface and API and sends firing and resolved alerts to Alertmanager. A complete cato outage prevents both evaluation and email delivery. See [Alertmanager Email](../README.md#alertmanager-email) for operator procedures and [Monitoring Troubleshooting](../README.md#monitoring-troubleshooting) for diagnostic queries.
 
 #### Proxmox Backup Telemetry
 
@@ -1363,5 +1366,4 @@ Later phases may introduce:
 - Authentication
 - Kubernetes
 - Centralized logging
-- Automated notification delivery and centralized notification management, including Alertmanager
 - Distributed tracing

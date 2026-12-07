@@ -40,8 +40,44 @@ if [[ "$(git rev-parse HEAD)" != "$expected_sha" ]]; then
     exit 1
 fi
 
+compose_services="$(docker compose config --services)"
+monitoring_enabled=false
+
+if grep -qx alertmanager <<< "$compose_services"; then
+    monitoring_enabled=true
+    echo "Validating Alertmanager configuration and SMTP password file..."
+    # The CI deployment streams this script over SSH on standard input.
+    docker compose run --rm --no-deps -T --entrypoint /bin/sh alertmanager -ec '
+        password_file=/etc/alertmanager/smtp_password
+        if [ ! -f "$password_file" ] || [ ! -r "$password_file" ] || [ ! -s "$password_file" ]; then
+            echo "Alertmanager SMTP password file must be readable and nonempty: $password_file" >&2
+            exit 1
+        fi
+        /bin/amtool check-config /etc/alertmanager/alertmanager.yml
+    ' </dev/null
+fi
+
 echo "Building and starting application..."
 docker compose up --build -d
+
+if [[ "$monitoring_enabled" == true ]]; then
+    echo "Waiting for Alertmanager readiness..."
+    alertmanager_ready=false
+
+    for _ in {1..30}; do
+        if curl --fail --silent --max-time 2 http://127.0.0.1:9093/-/ready >/dev/null; then
+            alertmanager_ready=true
+            break
+        fi
+        sleep 1
+    done
+
+    if [[ "$alertmanager_ready" != true ]]; then
+        echo "Alertmanager did not become ready."
+        docker compose logs alertmanager
+        exit 1
+    fi
+fi
 
 if docker compose ps --services --status running | grep -qx prometheus; then
     echo "Restarting Prometheus to load current configuration..."

@@ -525,7 +525,7 @@ Push to main
 Fast tests
 PostgreSQL integration test
 Frontend validation
-Container validation (Compose config, Prometheus checks, application smoke test)
+Container validation (Compose, Prometheus, Alertmanager, application smoke test)
     |
     | all validation succeeds
     v
@@ -544,7 +544,13 @@ Verify origin/main matches the validated GitHub commit
 Fast-forward deployment checkout
     |
     v
+Validate Alertmanager config and password file if monitoring is enabled
+    |
+    v
 docker compose up --build -d
+    |
+    v
+Check Alertmanager readiness if monitoring is enabled
     |
     v
 Restart Prometheus and check readiness if it is running
@@ -608,6 +614,8 @@ If automated deployment is unavailable, use Bash to update the Raspberry Pi manu
 
 Compose can reuse the running Prometheus container when only bind-mounted configuration or rule files change. Restarting Prometheus loads those changes, and the readiness check confirms it can serve requests. The restart and check run only when Prometheus is running after Compose starts the services, so the same procedure works with the monitoring profile disabled.
 
+For a manual rollout with monitoring enabled, follow [Alertmanager provisioning](#alertmanager-email) before starting Compose and verify `curl -fsS http://127.0.0.1:9093/-/ready` afterward.
+
 Do not use:
 
 ```bash
@@ -669,6 +677,7 @@ The optional monitoring stack runs through the Docker Compose `monitoring` profi
 It contains:
 
 - `prometheus` - metrics collection, time-series storage, and rule evaluation
+- `alertmanager` - grouped email notifications for Prometheus alerts
 - `node_exporter` - Raspberry Pi host metrics
 - `cadvisor` - Docker container metrics
 - `grafana` - dashboards and visualization
@@ -690,13 +699,13 @@ nas-01 Node Exporter ──────┼──> Prometheus on cato ───> 
 pve-01 Node Exporter ──────┘
 ```
 
-The four cato monitoring containers run on the existing Compose monitoring network. Prometheus has eight targets, including the native Node Exporter on `pve-01` at `192.168.188.10:9100` under the `pve-01-node` job. Prometheus scrapes targets and evaluates rules every 15 seconds.
+The five cato monitoring containers run on the Compose monitoring network. Prometheus scrapes nine targets, including Alertmanager and the native Node Exporter on `pve-01`, and evaluates rules every 15 seconds.
 
-Prometheus and Grafana use persistent Docker volumes. Prometheus has `7d` time retention and a `1GB` size retention setting. See [Monitoring Architecture](docs/architecture.md#monitoring-architecture) for the scrape topology, storage behavior, and alert rules.
+Prometheus, Alertmanager, and Grafana use persistent Docker volumes. Prometheus has `7d` time retention and a `1GB` size retention setting. See [Monitoring Architecture](docs/architecture.md#monitoring-architecture) for the scrape topology, storage behavior, and alert rules.
 
 ### Start Monitoring
 
-Monitoring can be enabled explicitly with:
+Provision the [Alertmanager host files](#alertmanager-email), then enable monitoring with:
 
 ```bash
 docker compose --profile monitoring up --build -d
@@ -725,11 +734,40 @@ The following interfaces are not exposed directly to the LAN:
 FastAPI      127.0.0.1:8000
 PostgreSQL   127.0.0.1:5432
 Prometheus   127.0.0.1:9090
+Alertmanager 127.0.0.1:9093
 node_exporter cato Docker monitoring network only
 cAdvisor      cato Docker monitoring network only
 ```
 
 The NAS and Proxmox exporters provide restricted scrape endpoints for cato. Use Grafana on the trusted LAN or Prometheus through authorized access to cato when investigating their metrics.
+
+### Alertmanager Email
+
+Before merging a rollout to `main`, provision `/etc/homelab-platform/alertmanager/` on cato. Use the [example config](monitoring/alertmanager/alertmanager.example.yml) to create `alertmanager.yml` with the provider's SMTP host, approved sender, username, and recipient. Put the SMTP credential in a separate `smtp_password` file in the same directory. The example uses implicit TLS on port 465. For STARTTLS on port 587, set `smtp_force_implicit_tls: false` and keep `smtp_require_tls: true`. Keep certificate verification enabled.
+
+Use restrictive host permissions, such as `0750` for the directory and `0640` for the files, with ownership or group access that lets the image's `nobody` user read both files. Compose mounts the directory read-only and requires it to exist. Maintain the live configuration separately from the Git checkout and include it and the password file in protected configuration backups. CI checks the example, and the deployment script checks the live YAML and password-file access before starting services.
+
+For a config update, stage `alertmanager.next.yml` in the same directory with the live file's permissions. Check it from the deployment checkout, replace `alertmanager.yml` atomically, and reload over loopback. Keep the previous file so you can restore it and repeat the reload if needed.
+
+```bash
+docker compose exec -T alertmanager /bin/amtool check-config /etc/alertmanager/alertmanager.next.yml
+# After a successful check, move alertmanager.next.yml over alertmanager.yml on the host.
+curl -fsS -X POST http://127.0.0.1:9093/-/reload
+```
+
+After the first rollout, check `http://127.0.0.1:9093/-/ready` from cato and verify that Prometheus lists `alertmanager:9093` in `/api/v1/alertmanagers`. On a healthy stack, expect 9/9 scrape targets up, 16/16 alert rules healthy, and zero active alerts. To test email, submit one self-expiring alert from an SSH session on cato.
+
+```bash
+test_host="smtp-test-$(date -u +%s)"
+expires_at="$(date -u -d '+5 minutes' +%FT%TZ)"
+curl -fsS -H 'Content-Type: application/json' --data-binary @- \
+  http://127.0.0.1:9093/api/v2/alerts <<EOF
+[{"labels":{"alertname":"SMTPDeliveryTest","host":"$test_host","severity":"warning"},
+  "annotations":{"summary":"Controlled Alertmanager email test"},"endsAt":"$expires_at"}]
+EOF
+```
+
+Expect one firing email after about a minute and one resolved email on the next 15-minute group interval. The test needs no rule changes or service restarts. A complete cato outage stops alert evaluation and email delivery because Prometheus and Alertmanager both run there.
 
 ### Grafana Dashboards
 
@@ -761,6 +799,7 @@ Inspect logs:
 
 ```bash
 docker compose logs prometheus
+docker compose logs alertmanager
 docker compose logs grafana
 docker compose logs node_exporter
 docker compose logs cadvisor
@@ -794,10 +833,10 @@ Query `up` to see which configured targets are being scraped successfully.
 curl -fsSG "$prom/api/v1/query" --data-urlencode 'query=up'
 ```
 
-Prometheus is configured to scrape four targets on cato, two on the Docker VM, one on the NAS, and one on Proxmox.
+Prometheus is configured to scrape five targets on cato, two on the Docker VM, one on the NAS, and one on Proxmox.
 
 ```text
-cato            backend:8000, prometheus:9090, node_exporter:9100, cadvisor:8080
+cato            backend:8000, prometheus:9090, alertmanager:9093, node_exporter:9100, cadvisor:8080
 vm-docker-01    192.168.188.21:9100, 192.168.188.21:8081
 nas-01          192.168.188.11:9100
 pve-01          192.168.188.10:9100
@@ -844,6 +883,8 @@ docker compose --env-file .env.example config --quiet
 docker compose --env-file .env.example --profile monitoring config --quiet
 bash -n scripts/deploy.sh
 ```
+
+For Alertmanager syntax validation, use the isolated `amtool check-config` step in the [CI workflow](.github/workflows/ci.yml) with the checked-in example.
 
 For the Prometheus checks on Fedora with SELinux, use Bash to create and validate a disposable copy.
 
