@@ -49,7 +49,8 @@ groups:
               and (timestamp(node_filesystem_avail_bytes) == timestamp(node_filesystem_size_bytes))
               and (
                 timestamp(node_filesystem_size_bytes) == on (job, instance) group_left () (
-                  (timestamp(up) >= time() - 60) and on (job, instance) (up == 1)
+                  (timestamp(up{job=~"node|nas-01-node|pve-01-node|vm-docker-01-node"}) >= time() - 60)
+                  and on (job, instance) (up{job=~"node|nas-01-node|pve-01-node|vm-docker-01-node"} == 1)
                 )
               )
               and (
