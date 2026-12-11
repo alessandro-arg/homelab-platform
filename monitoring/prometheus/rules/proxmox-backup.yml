@@ -24,6 +24,7 @@ groups:
         expr: |
           label_replace((pve:textfile_collector_status == 0) + 1, "dataset", "vm-100", "job", "pve-01-node")
           or label_replace((pve:textfile_collector_status == 0) + 1, "dataset", "vm-101", "job", "pve-01-node")
+          or label_replace((pve:textfile_collector_status == 0) + 1, "dataset", "lxc-102", "job", "pve-01-node")
           or label_replace((pve:textfile_collector_status == 0) + 1, "dataset", "host-config", "job", "pve-01-node")
 
       # The gauge value is the event time. The sample timestamp identifies
@@ -31,11 +32,11 @@ groups:
       - record: pve:backup_last_success_timestamp_seconds
         expr: |
           (
-            (homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} >= 0)
+            (homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|lxc-102|host-config"} >= 0)
             <= on (job, instance) group_left pve:successful_scrape_timestamp_seconds
           )
           and (
-            timestamp(homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"})
+            timestamp(homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|lxc-102|host-config"})
             == on (job, instance) group_left pve:successful_scrape_timestamp_seconds
           )
           and on (job, instance, dataset) pve:expected_backup_dataset
@@ -43,11 +44,11 @@ groups:
       - record: pve:backup_last_check_success_timestamp_seconds
         expr: |
           (
-            (homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} >= 0)
+            (homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|lxc-102|host-config"} >= 0)
             <= on (job, instance) group_left pve:successful_scrape_timestamp_seconds
           )
           and (
-            timestamp(homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"})
+            timestamp(homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|lxc-102|host-config"})
             == on (job, instance) group_left pve:successful_scrape_timestamp_seconds
           )
           and on (job, instance, dataset) pve:expected_backup_dataset
@@ -55,11 +56,11 @@ groups:
       - record: pve:backup_last_run_success
         expr: |
           (
-            (homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} == 0)
-            or (homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} == 1)
+            (homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|lxc-102|host-config"} == 0)
+            or (homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|lxc-102|host-config"} == 1)
           )
           and (
-            timestamp(homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"})
+            timestamp(homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|lxc-102|host-config"})
             == on (job, instance) group_left pve:successful_scrape_timestamp_seconds
           )
           and on (job, instance, dataset) pve:expected_backup_dataset
@@ -67,11 +68,11 @@ groups:
       - record: pve:backup_last_run_timestamp_seconds
         expr: |
           (
-            (homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"} > 0)
+            (homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|lxc-102|host-config"} > 0)
             <= on (job, instance) group_left pve:successful_scrape_timestamp_seconds
           )
           and (
-            timestamp(homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|host-config"})
+            timestamp(homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset=~"vm-100|vm-101|lxc-102|host-config"})
             == on (job, instance) group_left pve:successful_scrape_timestamp_seconds
           )
           and on (job, instance, dataset) pve:expected_backup_dataset
@@ -88,9 +89,10 @@ groups:
           summary: Proxmox exporter unavailable on pve-01
           description: No successful scrape sample at most 60 seconds old for {{ $labels.instance }}.
 
+      # Keep the existing alert name for both VM and LXC backup deadlines.
       - alert: ProxmoxVMBackupOverdue
         expr: |
-          pve:expected_backup_dataset{dataset=~"vm-100|vm-101"}
+          pve:expected_backup_dataset{dataset=~"vm-100|vm-101|lxc-102"}
           and on (job, instance, dataset) (
             (time() - (pve:backup_last_success_timestamp_seconds > 0) >= 604800)
             or (pve:backup_last_success_timestamp_seconds == 0)

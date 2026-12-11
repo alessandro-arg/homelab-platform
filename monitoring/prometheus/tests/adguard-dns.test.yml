@@ -1,0 +1,195 @@
+rule_files:
+  - ../rules/adguard-dns.yml
+evaluation_interval: 15s
+
+tests:
+  - name: healthy_then_external_both_and_internal_failures_then_recovery
+    interval: 1m
+    input_series:
+      - series: &external_up 'up{job="adguard-dns",instance="192.168.188.12:53",module="dns_external"}'
+        values: '1x10'
+      - series: &internal_up 'up{job="adguard-dns",instance="192.168.188.12:53",module="dns_internal"}'
+        values: '1x10'
+      - series: &external_probe 'probe_success{job="adguard-dns",instance="192.168.188.12:53",module="dns_external"}'
+        values: '1 0x7 1x2'
+      - series: &internal_probe 'probe_success{job="adguard-dns",instance="192.168.188.12:53",module="dns_internal"}'
+        values: '1x4 0x4 1'
+    promql_expr_test:
+      - expr: adguard:dns_probe_result
+        eval_time: 0s
+        exp_samples: &healthy
+          - labels: &external_result 'adguard:dns_probe_result{job="adguard-dns",instance="192.168.188.12:53",module="dns_external"}'
+            value: 1
+          - labels: 'adguard:dns_probe_result{job="adguard-dns",instance="192.168.188.12:53",module="dns_internal"}'
+            value: 1
+      - expr: &dns_alerts 'ALERTS{alertname=~"AdGuard.*"}'
+        eval_time: 0s
+        exp_samples: []
+      - expr: adguard:dns_probe_result
+        eval_time: 10m
+        exp_samples: *healthy
+      - expr: *dns_alerts
+        eval_time: 10m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 3m45s
+        alertname: AdGuardExternalDNSResolutionFailed
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: AdGuardExternalDNSResolutionFailed
+        exp_alerts: &external_failed
+          - exp_labels:
+              host: dns-01
+              instance: '192.168.188.12:53'
+              job: adguard-dns
+              module: dns_external
+              service: adguard-dns
+              severity: warning
+            exp_annotations:
+              summary: AdGuard external DNS resolution failed
+              description: The probe from cato to 192.168.188.12:53 failed the A record check for github.com for 3 minutes.
+      - eval_time: 4m
+        alertname: AdGuardInternalDNSResolutionFailed
+        exp_alerts: []
+      - eval_time: 7m45s
+        alertname: AdGuardInternalDNSResolutionFailed
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: AdGuardInternalDNSResolutionFailed
+        exp_alerts: &internal_failed
+          - exp_labels:
+              host: dns-01
+              instance: '192.168.188.12:53'
+              job: adguard-dns
+              module: dns_internal
+              service: adguard-dns
+              severity: warning
+            exp_annotations:
+              summary: AdGuard internal DNS resolution failed
+              description: >-
+                The probe from cato to 192.168.188.12:53 failed the expected A record check
+                (192.168.188.11) for nas-01.home.arpa for 3 minutes.
+      - eval_time: 8m
+        alertname: AdGuardExternalDNSResolutionFailed
+        exp_alerts: *external_failed
+      - eval_time: 8m
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: AdGuardExternalDNSResolutionFailed
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: AdGuardInternalDNSResolutionFailed
+        exp_alerts: *internal_failed
+
+  - name: failed_scrape_then_missing_target_preserves_telemetry_alert
+    interval: 1m
+    input_series:
+      - series: *external_up
+        values: '1 0 stale _ _ 1'
+      - series: *internal_up
+        values: '1x3 0 1'
+      - series: *external_probe
+        values: '0 _ _ _ _ 1'
+      - series: *internal_probe
+        values: '1x3 _ 1'
+    promql_expr_test:
+      - expr: &resolution_alerts 'ALERTS{alertname=~"AdGuard.*ResolutionFailed"}'
+        eval_time: 1m
+        exp_samples: []
+      - expr: *resolution_alerts
+        eval_time: 4m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 2m45s
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: &metrics_missing
+          - exp_labels:
+              host: dns-01
+              instance: '192.168.188.12:53'
+              job: adguard-dns
+              service: adguard-dns
+              severity: warning
+            exp_annotations:
+              summary: AdGuard DNS probe telemetry unavailable
+              description: >-
+                For 2 minutes, one or both probes for 192.168.188.12:53 have lacked a valid result from a recent
+                successful scrape. Check both adguard-dns targets and their up and probe_success metrics.
+      - eval_time: 4m
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: *metrics_missing
+      - eval_time: 5m
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: []
+
+  - name: successful_scrapes_with_missing_invalid_or_stale_probe_results
+    interval: 1m
+    input_series:
+      - series: *external_up
+        values: '1x8'
+      - series: *internal_up
+        values: '1x8'
+      - series: *external_probe
+        values: '1 _ 2 NaN 1 stale _ _ 1'
+      - series: *internal_probe
+        values: '1x8'
+    promql_expr_test:
+      - expr: &external_probe_result 'adguard:dns_probe_result{module="dns_external"}'
+        eval_time: 1m
+        exp_samples: []
+      - expr: *external_probe_result
+        eval_time: 2m
+        exp_samples: []
+      - expr: *external_probe_result
+        eval_time: 3m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: *metrics_missing
+      - eval_time: 4m
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: []
+      - eval_time: 6m45s
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: *metrics_missing
+      - eval_time: 8m
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: []
+
+  - name: scrape_and_probe_expire_at_freshness_boundary_without_stale_markers
+    interval: 1m
+    input_series:
+      - series: *external_up
+        values: '1'
+      - series: *internal_up
+        values: '1x5'
+      - series: *external_probe
+        values: '0'
+      - series: *internal_probe
+        values: '1x5'
+    promql_expr_test:
+      - expr: *external_probe_result
+        eval_time: 2m
+        exp_samples:
+          - labels: *external_result
+            value: 0
+      - expr: *external_probe_result
+        eval_time: 2m15s
+        exp_samples: []
+      - expr: *resolution_alerts
+        eval_time: 3m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: []
+      - eval_time: 4m15s
+        alertname: AdGuardDNSMetricsMissing
+        exp_alerts: *metrics_missing

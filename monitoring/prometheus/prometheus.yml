@@ -14,6 +14,7 @@ rule_files:
   - rules/cato-backup.yml
   - rules/operational.yml
   - rules/maintenance.yml
+  - rules/adguard-dns.yml
 
 alerting:
   alertmanagers:
@@ -67,3 +68,24 @@ scrape_configs:
     static_configs:
       - targets:
           - 192.168.188.10:9100
+
+  - job_name: adguard-dns
+    scrape_interval: 60s
+    scrape_timeout: 7s
+    metrics_path: /probe
+    static_configs:
+      - targets: ['192.168.188.12:53']
+        labels:
+          module: dns_external
+      - targets: ['192.168.188.12:53']
+        labels:
+          module: dns_internal
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [module]
+        target_label: __param_module
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox_exporter:9115

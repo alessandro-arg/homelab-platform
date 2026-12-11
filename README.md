@@ -352,7 +352,7 @@ The validation:
 
 The PostgreSQL named volume is preserved during validation.
 
-The container-validation job also checks both Compose configurations and runs the Prometheus config, rule, and unit-test checks. See [Monitoring Validation](#monitoring-validation) for the local commands.
+The container-validation job also checks both Compose configurations, validates Blackbox Exporter configuration, and runs the Prometheus config, rule, and unit-test checks. See [Monitoring Validation](#monitoring-validation) for the local commands.
 
 ### Container Troubleshooting
 
@@ -525,7 +525,7 @@ Push to main
 Fast tests
 PostgreSQL integration test
 Frontend validation
-Container validation (Compose, Prometheus, Alertmanager, application smoke test)
+Container validation (Compose, Blackbox Exporter, Prometheus, Alertmanager, application smoke test)
     |
     | all validation succeeds
     v
@@ -678,6 +678,7 @@ It contains:
 
 - `prometheus` - metrics collection, time-series storage, and rule evaluation
 - `alertmanager` - grouped email notifications for Prometheus alerts
+- `blackbox_exporter` - external and internal DNS probes for AdGuard Home
 - `node_exporter` - Raspberry Pi host metrics
 - `cadvisor` - Docker container metrics
 - `grafana` - dashboards and visualization
@@ -699,7 +700,7 @@ nas-01 Node Exporter ──────┼──> Prometheus on cato ───> 
 pve-01 Node Exporter ──────┘
 ```
 
-The five cato monitoring containers run on the Compose monitoring network. Prometheus scrapes nine targets, including Alertmanager and the native Node Exporter on `pve-01`, and evaluates rules every 15 seconds.
+The six cato monitoring containers run on the Compose monitoring network. Prometheus evaluates rules every 15 seconds and scrapes 11 targets, including two AdGuard DNS probes every 60 seconds.
 
 Prometheus, Alertmanager, and Grafana use persistent Docker volumes. Prometheus has `7d` time retention and a `1GB` size retention setting. See [Monitoring Architecture](docs/architecture.md#monitoring-architecture) for the scrape topology, storage behavior, and alert rules.
 
@@ -735,6 +736,7 @@ FastAPI      127.0.0.1:8000
 PostgreSQL   127.0.0.1:5432
 Prometheus   127.0.0.1:9090
 Alertmanager 127.0.0.1:9093
+Blackbox Exporter cato Docker monitoring network only
 node_exporter cato Docker monitoring network only
 cAdvisor      cato Docker monitoring network only
 ```
@@ -764,7 +766,7 @@ curl -fsS http://127.0.0.1:9093/-/ready
 
 Check `docker compose logs --since 5m alertmanager` for the reload result. If the reload fails, atomically restore the protected copy and repeat the reload and readiness checks. For a full rollback after deployment, remove the reminder rule and let any active reminder expire before removing its route.
 
-After rollout, verify that Prometheus lists `alertmanager:9093` in `/api/v1/alertmanagers`. On a healthy stack, expect 9/9 scrape targets up, eight filesystem utilization series, and 21 healthy alert rules (20 incidents and one reminder). To test incident email, submit one self-expiring alert from an SSH session on cato.
+After rollout, verify that Prometheus lists `alertmanager:9093` in `/api/v1/alertmanagers`. On a healthy stack, expect 11/11 scrape targets up, both DNS probe results equal to 1, eight filesystem utilization series, and 24 healthy alert rules (23 incidents and one reminder). To test incident email, submit one self-expiring alert from an SSH session on cato.
 
 ```bash
 test_host="smtp-test-$(date -u +%s)"
@@ -795,6 +797,14 @@ Incident email groups by host and severity with a one-minute initial wait, 15-mi
 | `pve-01` | `pve-01-node` | `192.168.188.10:9100` | `/boot/efi` | `vfat` |
 | `vm-docker-01` | `vm-docker-01-node` | `192.168.188.21:9100` | `/` | `ext4` |
 
+### AdGuard DNS Alerts
+
+Blackbox Exporter probes `dns-01` at `192.168.188.12:53` over IPv4 UDP every minute. `dns_external` checks for an A record for `github.com` and rejects `0.0.0.0`. `dns_internal` expects `nas-01.home.arpa` to resolve to `192.168.188.11`.
+
+`AdGuardExternalDNSResolutionFailed` and `AdGuardInternalDNSResolutionFailed` warn after three minutes of valid failed probes. `AdGuardDNSMetricsMissing` warns when monitoring has lacked a valid result for one or both probes for two minutes. In Prometheus, compare `up{job="adguard-dns"}`, `probe_success{job="adguard-dns"}`, and `adguard:dns_probe_result` by `module`. `up=1` confirms that the exporter returned metrics. A recorded result of `1` confirms the DNS check passed, `0` confirms it failed, and an absent result means the state is unknown.
+
+The two A record checks cover the path from cato over IPv4 UDP. IPv6, DNS over TCP, and other client paths are outside that coverage. AdGuard statistics collection is deferred while API authentication would travel over unencrypted HTTP. The probes cover the current monitoring need without a separate exporter to operate.
+
 ### Monthly Maintenance Reminder
 
 `MonthlyMaintenanceReminder` becomes active from 08:00 through 08:09:59 UTC on the first day of each month. The dedicated email receiver matches `maintenance="monthly"` and `severity="info"`. It sends one email on the first evaluation and delivery cycle under normal operation. It groups by alert name, has no initial wait, checks updates every five minutes, and allows repeats only after 24 hours. The receiver suppresses resolved mail. The email checklist is for the operator to carry out manually.
@@ -817,7 +827,9 @@ Grafana uses a provisioned Prometheus data source.
 
 [pve-01 Overview](monitoring/grafana/dashboards/pve-01-overview.json) shows Proxmox host resources and backup telemetry for **VM 100**, **VM 101**, and **Host configuration**. The filesystem panels cover the root and EFI mounts. Disk throughput covers the physical `nvme0n1` device and network throughput covers the physical `eno2` uplink. VM thin-pool capacity is outside the dashboard’s scope.
 
-The dashboards are file-provisioned with UI updates disabled. After deployment, open `http://<raspberry-pi-lan-ip>:3000` from the trusted LAN and look under **Dashboards** in the **Homelab** folder. Confirm the Proxmox dashboard and the existing dashboards during [production acceptance](docs/roadmap.md#proxmox-monitoring-follow-up).
+[dns-01 Overview](monitoring/grafana/dashboards/dns-01-overview.json) shows external and local DNS results, duration for successful probes, and backup telemetry for **LXC 102**. Overall DNS availability is healthy when both probes pass, failed when either probe confirms failure, and **No data** when the result is otherwise unknown.
+
+The five dashboards are file-provisioned with UI updates disabled. After deployment, open `http://<raspberry-pi-lan-ip>:3000` from the trusted LAN and look under **Dashboards** in the **Homelab** folder. Confirm the Proxmox dashboard and the existing dashboards during [production acceptance](docs/roadmap.md#proxmox-monitoring-follow-up).
 
 ### Monitoring Troubleshooting
 
@@ -865,13 +877,14 @@ Query `up` to see which configured targets are being scraped successfully.
 curl -fsSG "$prom/api/v1/query" --data-urlencode 'query=up'
 ```
 
-Prometheus is configured to scrape five targets on cato, two on the Docker VM, one on the NAS, and one on Proxmox.
+Prometheus is configured to scrape five targets on cato, two on the Docker VM, one on the NAS, one on Proxmox, and two probes for `dns-01` through Blackbox Exporter.
 
 ```text
 cato            backend:8000, prometheus:9090, alertmanager:9093, node_exporter:9100, cadvisor:8080
 vm-docker-01    192.168.188.21:9100, 192.168.188.21:8081
 nas-01          192.168.188.11:9100
 pve-01          192.168.188.10:9100
+dns-01          192.168.188.12:53 (dns_external and dns_internal via blackbox_exporter:9115/probe)
 ```
 
 A healthy scrape reports `up = 1`. The NAS and Proxmox rules also require the sample to be at most 60 seconds old. If the NAS target is healthy and backup panels show **No data**, use these queries to compare the raw metrics with the recording-rule results.
@@ -900,9 +913,9 @@ prom_query 'timestamp(homelab_backup_last_success_timestamp_seconds{job="pve-01-
 prom_query '{__name__=~"pve:.*",job="pve-01-node",instance="192.168.188.10:9100"}'
 ```
 
-Expect four gauges for each of `vm-100`, `vm-101`, and `host-config`. Use `timestamp()` on each gauge separately to compare its sample timestamp with the scrape. Check for missing fields, invalid run status, and a reported success with missing or zero success timestamps. **Never recorded** represents a trusted zero historical success timestamp. Check time synchronization on both hosts if an event timestamp exceeds the scrape timestamp. The metrics files update when backups run, so an old modification time is expected between events.
+Expect four gauges for each of `vm-100`, `vm-101`, `lxc-102` (`dns-01`), and `host-config`. Use `timestamp()` on each gauge separately to compare its sample timestamp with the scrape. Check for missing fields, invalid run status, and a reported success with missing or zero success timestamps. **Never recorded** represents a trusted zero historical success timestamp. Check time synchronization on both hosts if an event timestamp exceeds the scrape timestamp. The metrics files update when backups run, so an old modification time is expected between events.
 
-VM backup alerts use a rolling seven days since successful backup validation completed. The weekly start is Sunday at 04:30 Europe/Berlin. Daylight-saving changes and run duration can cause the threshold to be crossed before the next validation completes. Host configuration backups are change-based and their ages are informational. VM validation is VMA archive verification, and host configuration validation is a full Restic repository integrity check. A successful restore requires its own test. [Proxmox backup telemetry](docs/architecture.md#proxmox-backup-telemetry)
+VM and LXC 102 backup alerts use the RP-02 threshold of seven days since successful backup validation completed. `ProxmoxVMBackupOverdue` keeps its existing name and identifies LXC 102 through `dataset="lxc-102"`. VM backups start weekly on Sunday at 04:30 Europe/Berlin. Daylight-saving changes and run duration can cause the threshold to be crossed before the next validation completes. Host configuration backups are change-based and their ages are informational. VM validation is VMA archive verification, and host configuration validation is a full Restic repository integrity check. A successful restore requires its own test. [Proxmox backup telemetry](docs/architecture.md#proxmox-backup-telemetry)
 
 For cato, query `node_textfile_scrape_error{job="node",instance="node_exporter:9100"}` and `{__name__=~"homelab_backup_last_.*",job="node",instance="node_exporter:9100"}`. Expect 16 gauges across four datasets. Local monitoring can point `CATO_METRICS_DIR` at a disposable directory. An empty directory shows **No data** for all four datasets. [Cato backup telemetry](docs/architecture.md#cato-backup-telemetry)
 
@@ -918,18 +931,23 @@ bash -n scripts/deploy.sh
 
 For Alertmanager syntax and receiver routing validation, use the isolated `amtool` step in the [CI workflow](.github/workflows/ci.yml) with the checked-in example.
 
-For the Prometheus checks on Fedora with SELinux, use Bash to create and validate a disposable copy.
+For the Prometheus and Blackbox Exporter checks on Fedora with SELinux, use Bash to create and validate disposable copies.
 
 ```bash
 (
   set -euo pipefail
-  prom_tmp=$(mktemp -d)
-  trap 'rm -rf -- "$prom_tmp"' EXIT
-  cp -R monitoring/prometheus "$prom_tmp/prometheus"
+  monitoring_tmp=$(mktemp -d)
+  trap 'rm -rf -- "$monitoring_tmp"' EXIT
+  cp -R monitoring/prometheus monitoring/blackbox "$monitoring_tmp/"
+
+  blackbox_image="$(docker compose --env-file .env.example --profile monitoring config --images blackbox_exporter)"
+  docker run --rm --network none --user 0:0 \
+    -v "$monitoring_tmp/blackbox:/etc/blackbox_exporter:ro,Z" \
+    "$blackbox_image" --config.file=/etc/blackbox_exporter/blackbox.yml --config.check
 
   promtool_docker() {
     docker run --rm --network none --user 0:0 --entrypoint /bin/promtool \
-      -v "$prom_tmp/prometheus:/etc/prometheus:ro,Z" \
+      -v "$monitoring_tmp/prometheus:/etc/prometheus:ro,Z" \
       prom/prometheus:v3.13.1 "$@"
   }
 
@@ -938,10 +956,12 @@ For the Prometheus checks on Fedora with SELinux, use Bash to create and validat
   promtool_docker check rules /etc/prometheus/rules/proxmox-backup.yml
   promtool_docker check rules /etc/prometheus/rules/cato-backup.yml
   promtool_docker check rules /etc/prometheus/rules/operational.yml /etc/prometheus/rules/maintenance.yml
+  promtool_docker check rules /etc/prometheus/rules/adguard-dns.yml
   promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
   promtool_docker test rules /etc/prometheus/tests/proxmox-backup.test.yml
   promtool_docker test rules /etc/prometheus/tests/cato-backup.test.yml
   promtool_docker test rules /etc/prometheus/tests/operational.test.yml /etc/prometheus/tests/maintenance.test.yml
+  promtool_docker test rules /etc/prometheus/tests/adguard-dns.test.yml
 )
 ```
 
