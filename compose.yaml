@@ -149,6 +149,18 @@ services:
           create_host_path: false
       - alertmanager_data:/alertmanager
 
+  blackbox_exporter:
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    networks:
+      - monitoring
+    profiles:
+      - monitoring
+    command:
+      - --config.file=/etc/blackbox_exporter/blackbox.yml
+    volumes:
+      - ./monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/blackbox.yml:ro
+
   node_exporter:
     image: prom/node-exporter:v1.12.1
     restart: unless-stopped

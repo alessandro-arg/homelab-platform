@@ -1,0 +1,57 @@
+groups:
+  - name: adguard-dns
+    rules:
+      # Use only binary probe results from the latest successful scrape, at most 120 seconds old.
+      - record: adguard:dns_probe_result
+        expr: |
+          (
+            (probe_success{job="adguard-dns"} == 0)
+            or (probe_success{job="adguard-dns"} == 1)
+          )
+          and on (job, instance, module) (
+            timestamp(probe_success{job="adguard-dns"}) == on (job, instance, module) (
+              (timestamp(up{job="adguard-dns",instance="192.168.188.12:53",module=~"dns_external|dns_internal"}) >= time() - 120)
+              and on (job, instance, module) (up{job="adguard-dns"} == 1)
+            )
+          )
+
+      - alert: AdGuardExternalDNSResolutionFailed
+        expr: adguard:dns_probe_result{module="dns_external"} == 0
+        for: 3m
+        labels:
+          severity: warning
+          host: dns-01
+          service: adguard-dns
+        annotations:
+          summary: AdGuard external DNS resolution failed
+          description: The probe from cato to 192.168.188.12:53 failed the A record check for github.com for 3 minutes.
+
+      - alert: AdGuardInternalDNSResolutionFailed
+        expr: adguard:dns_probe_result{module="dns_internal"} == 0
+        for: 3m
+        labels:
+          severity: warning
+          host: dns-01
+          service: adguard-dns
+        annotations:
+          summary: AdGuard internal DNS resolution failed
+          description: >-
+            The probe from cato to 192.168.188.12:53 failed the expected A record check
+            (192.168.188.11) for nas-01.home.arpa for 3 minutes.
+
+      - alert: AdGuardDNSMetricsMissing
+        expr: |
+          sum without (module) (
+            absent(adguard:dns_probe_result{job="adguard-dns",instance="192.168.188.12:53",module="dns_external"})
+            or absent(adguard:dns_probe_result{job="adguard-dns",instance="192.168.188.12:53",module="dns_internal"})
+          )
+        for: 2m
+        labels:
+          severity: warning
+          host: dns-01
+          service: adguard-dns
+        annotations:
+          summary: AdGuard DNS probe telemetry unavailable
+          description: >-
+            For 2 minutes, one or both probes for 192.168.188.12:53 have lacked a valid result from a recent
+            successful scrape. Check both adguard-dns targets and their up and probe_success metrics.

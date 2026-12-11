@@ -361,10 +361,11 @@ The normal application stack contains four services:
 
 A separate `postgres_test` service is available through the `test` Compose profile for isolated PostgreSQL integration testing.
 
-An optional `monitoring` Compose profile adds five long-running monitoring services:
+An optional `monitoring` Compose profile adds six long-running monitoring services:
 
 - `prometheus` - metrics collection, local time-series storage, and rule evaluation
 - `alertmanager` - grouped email notifications for Prometheus alerts
+- `blackbox_exporter` - AdGuard Home DNS probes
 - `node_exporter` - Raspberry Pi host metrics
 - `cadvisor` - Docker container resource metrics
 - `grafana` - dashboards and visualization
@@ -716,9 +717,9 @@ The validation pipeline contains four independent jobs:
 
 Frontend validation installs the frontend dependencies, runs Oxlint, and verifies that the production Vite build succeeds.
 
-Container validation checks Compose with and without the monitoring profile, checks deployment script syntax, and runs `promtool check config`, `promtool check rules`, and `promtool test rules`. The Ubuntu runner mounts the complete Prometheus configuration directory read-only into `prom/prometheus:v3.13.1` with networking disabled. The rule tests use synthetic samples. A separate network-isolated `amtool check-config` step validates the Alertmanager example.
+Container validation checks Compose with and without the monitoring profile, checks deployment script syntax, and runs `promtool check config`, `promtool check rules`, and `promtool test rules`. The Ubuntu runner mounts the complete Prometheus configuration directory read-only into `prom/prometheus:v3.13.1` with networking disabled. The rule tests use synthetic samples. Network-isolated checks also validate Blackbox Exporter configuration and the Alertmanager example.
 
-The same job runs the application stack smoke test to verify the backend, frontend, migration, health checks, and reverse-proxy path. The [local validation commands](../README.md#monitoring-validation) cover Compose and Prometheus checks, including the disposable SELinux mount used on Fedora.
+The same job runs the application stack smoke test to verify the backend, frontend, migration, health checks, and reverse-proxy path. The [local validation commands](../README.md#monitoring-validation) cover Compose, Prometheus, and Blackbox Exporter checks, including the disposable SELinux mounts used on Fedora.
 
 Pull requests never receive deployment access.
 
@@ -794,12 +795,13 @@ The metrics flow is:
 nas-01: publisher -> textfile -> Node Exporter ───────────┐
 pve-01: backup events -> textfiles -> Node Exporter ──────┤
 vm-docker-01: Node Exporter and cAdvisor ─────────────────┤
+dns-01: AdGuard Home -> Blackbox Exporter probes ─────────┤
 cato: FastAPI, exporters, Alertmanager, self-scrape ─────┴──> Prometheus on cato
                                                                    ├──> Alerts to Alertmanager ──> SMTP provider
                                                                    └──> Grafana on cato ───> LAN client
 ```
 
-Five monitoring services run in cato's Compose project. Prometheus has nine configured scrape targets across cato, the Docker VM, the NAS, and Proxmox.
+Six monitoring services run in cato's Compose project. Prometheus has 11 configured scrape targets, including two probes for `dns-01`.
 
 | Host         | Scrape job              | Endpoint              |
 | ------------ | ----------------------- | --------------------- |
@@ -812,6 +814,7 @@ Five monitoring services run in cato's Compose project. Prometheus has nine conf
 | vm-docker-01 | `vm-docker-01-cadvisor` | `192.168.188.21:8081` |
 | nas-01       | `nas-01-node`           | `192.168.188.11:9100` |
 | pve-01       | `pve-01-node`           | `192.168.188.10:9100` |
+| dns-01       | `adguard-dns`           | `blackbox_exporter:9115/probe` for `192.168.188.12:53` (two modules) |
 
 Prometheus therefore monitors:
 
@@ -822,6 +825,7 @@ Prometheus therefore monitors:
 - Docker VM host and container resources
 - NAS availability, system resources, and backup telemetry
 - Proxmox exporter availability, system resources, and backup telemetry
+- AdGuard Home external and internal DNS resolution from cato
 
 #### FastAPI Metrics
 
@@ -869,7 +873,7 @@ cAdvisor does not publish port `8080` to the host.
 
 #### Prometheus
 
-Prometheus scrapes and evaluates rules every 15 seconds. It stores recent metrics in the persistent `prometheus_data` Docker volume.
+Prometheus evaluates rules every 15 seconds. The default scrape interval is 15 seconds and the `adguard-dns` interval is 60 seconds. Prometheus stores recent metrics in the persistent `prometheus_data` Docker volume.
 
 The local TSDB is configured with both time and size retention.
 
@@ -916,20 +920,23 @@ Dashboard provisioning is configured through:
 monitoring/grafana/provisioning/dashboards/default.yml
 ```
 
-Git stores the definitions for all four dashboards.
+Git stores the definitions for all five dashboards.
 
 ```text
 monitoring/grafana/dashboards/rpi-01-overview.json
 monitoring/grafana/dashboards/vm-docker-01-overview.json
 monitoring/grafana/dashboards/nas-01-overview.json
 monitoring/grafana/dashboards/pve-01-overview.json
+monitoring/grafana/dashboards/dns-01-overview.json
 ```
 
 `cato Overview` uses the Grafana V2 resource schema. It shows Raspberry Pi availability and resources, container activity, and backup telemetry for four cato datasets. Prometheus continues to scrape FastAPI application metrics through the `backend` job.
 
 `vm-docker-01 Overview` shows VM host and container metrics. `nas-01 Overview` uses 18 queries across 16 panels to show NAS availability, uptime, CPU, memory, filesystem capacity and utilization, disk and network throughput, and backup telemetry. The backup panels show the last successful backup and integrity check, their ages, the file age, and the collector status.
 
-`pve-01 Overview` uses the existing `Homelab` provider and `prometheus` datasource. It shows host status and resource use alongside backup, validation, and latest-run values for all three datasets. Backup panels evaluate raw samples against the current successful scrape. **No data** identifies unavailable or untrusted values and **Never recorded** identifies a trusted zero historical success timestamp.
+`pve-01 Overview` uses the existing `Homelab` provider and `prometheus` datasource. It shows host status and resource use alongside backup, validation, and latest-run values for VM 100, VM 101, and host configuration. Backup panels evaluate raw samples against the current successful scrape. **No data** identifies unavailable or untrusted values and **Never recorded** identifies a trusted zero historical success timestamp.
+
+`dns-01 Overview` uses the same provider and datasource. Its eight panels show overall DNS availability, both probe results, durations from successful current scrapes, and recorded LXC 102 backup telemetry. Backup age is highlighted at seven days. The availability panel shows a confirmed failure even if the other probe is unavailable and requires both probes to pass before showing **Healthy**.
 
 The filesystem panels use the verified root mount (`/`, `/dev/mapper/pve-root`, `ext4`) and EFI system partition (`/boot/efi`, `/dev/nvme0n1p2`, `vfat`). They show the capacity and utilization of those mounted filesystems. Proxmox `local-lvm` thin-pool capacity, including VM storage capacity, requires separate telemetry. Disk throughput uses the physical `nvme0n1` device alone. Network throughput uses physical uplink `eno2`, a forwarding member of `vmbr0`. It covers traffic on that uplink, with internal guest traffic outside its measurement scope.
 
@@ -986,20 +993,20 @@ Prometheus exposes alert state in its interface and API and sends firing and res
 
 #### Proxmox Backup Telemetry
 
-The native Node Exporter on `pve-01` reads `restic-proxmox-vm-100.prom`, `restic-proxmox-vm-101.prom`, and `restic-proxmox-host-config.prom` from `/var/lib/homelab-metrics`. Those files are updated by backup events and can retain the same modification time between runs. Proxmox rules impose no file-age threshold.
+The native Node Exporter on `pve-01` reads backup metrics from `/var/lib/homelab-metrics`, including `restic-proxmox-vm-100.prom`, `restic-proxmox-vm-101.prom`, and `restic-proxmox-host-config.prom`. LXC 102 uses the same textfile collector. The files are updated by backup events and can retain the same modification time between runs. Proxmox rules impose no file-age threshold.
 
-Each dataset (`vm-100`, `vm-101`, and `host-config`) publishes four gauges.
+The four datasets (`vm-100`, `vm-101`, `lxc-102` for `dns-01`, and `host-config`) each publish four gauges.
 
 | Gauge | Meaning |
 | --- | --- |
 | `homelab_backup_last_success_timestamp_seconds` | Unix epoch seconds when the last successful, validated backup completed. |
-| `homelab_backup_last_check_success_timestamp_seconds` | Unix epoch seconds of the last successful VMA archive verification for a VM or full Restic repository integrity check for host configuration. |
+| `homelab_backup_last_check_success_timestamp_seconds` | Unix epoch seconds of the last successful integrity check for the dataset. |
 | `homelab_backup_last_run_success` | Latest run outcome, `1` for success or `0` for failure. |
 | `homelab_backup_last_run_timestamp_seconds` | Unix epoch seconds when the latest run completed, regardless of outcome. |
 
 The timestamp gauges describe event completion. A failed run preserves the previous successful backup and validation timestamps. A VM 100 failure before VM 101 starts leaves VM 101 telemetry unchanged. A zero historical success timestamp means no success has been recorded. VMA verification checks the VM archive, while the Restic integrity check covers the host configuration repository. A restore test is a separate operation.
 
-VM backups are scheduled weekly on Sunday at 04:30 Europe/Berlin. The alert threshold is a rolling 604,800 seconds since successful validation completed. Daylight-saving changes, start delays, and differing run durations can push a regularly scheduled backup past the threshold. Only the five-minute alert hold applies. Host configuration backups are change-based and have no age threshold. Clock skew or an event published during a scrape can temporarily place a timestamp ahead of the scrape timestamp, which makes the value unusable until a scrape timestamp is at or after the event.
+VM backups are scheduled weekly on Sunday at 04:30 Europe/Berlin. The RP-02 alert threshold for the VMs and LXC 102 is a rolling 604,800 seconds since successful validation completed. Daylight-saving changes, start delays, and differing run durations can push a regularly scheduled backup past the threshold. Only the five-minute alert hold applies. Host configuration backups are change-based and have no age threshold. Clock skew or an event published during a scrape can temporarily place a timestamp ahead of the scrape timestamp, which makes the value unusable until a scrape timestamp is at or after the event.
 
 #### Proxmox Alert Evaluation
 
@@ -1008,10 +1015,12 @@ The [Proxmox rule group](../monitoring/prometheus/rules/proxmox-backup.yml) reco
 | Alert | Condition | Hold | Severity |
 | --- | --- | --- | --- |
 | `ProxmoxUnavailable` | Failed, missing, or expired successful scrape. | `2m` | critical |
-| `ProxmoxVMBackupOverdue` | VM backup age is at least 604,800 seconds or the VM has a trusted zero backup success timestamp. | `5m` | warning |
+| `ProxmoxVMBackupOverdue` | A VM or LXC 102 backup is at least 604,800 seconds old or has a trusted zero backup success timestamp. | `5m` | warning |
 | `ProxmoxBackupFailed` | Latest run status is failure and the last-run timestamp is valid. | `1m` | warning |
 | `ProxmoxTextfileCollectorError` | The current successful scrape reports a collector error. | `1m` | warning |
 | `ProxmoxBackupMetricsMissing` | Missing or invalid collector state at the target, or missing, invalid, or inconsistent required gauges for an expected dataset. | `2m` | warning |
+
+The overdue rule retains the `ProxmoxVMBackupOverdue` name to preserve existing VM alert identities. The `dataset` label distinguishes `lxc-102` from the two VMs under the same Proxmox host and service labels.
 
 A reported success requires a positive last-run timestamp and both positive historical success timestamps. A failure only requires a valid run status and run timestamp, so it can alert alongside an overdue backup or an unrelated missing field. Missing fields for the same dataset share one alert identity. An unavailable exporter suppresses all dependent alerts. A known collector error suppresses the dataset alerts and generic missing-metrics diagnostic. Scrape availability measures exporter reachability, and native Prometheus alerts require cato's Prometheus service to be running. [Troubleshooting queries](../README.md#monitoring-troubleshooting)
 
@@ -1022,6 +1031,14 @@ The cato Node Exporter reads four Restic textfiles through a read-only bind of `
 The publisher updates both historical success timestamps on success and preserves them on failure. The validation timestamp describes validation within the backup workflow. Every published outcome updates the last-run timestamp and status. A trusted zero historical timestamp means **Never recorded**. Files can keep their modification times between backup events.
 
 The [cato rule group](../monitoring/prometheus/rules/cato-backup.yml) requires collector and dataset samples from the same successful scrape, at most 60 seconds old. An unavailable scrape or missing collector status triggers one target-level diagnostic. A collector error suppresses dataset alerts. PostgreSQL and Grafana are overdue after 24 hours and seven days, respectively, including when a valid zero indicates no recorded success. Application and host configuration backups run when needed and their ages are informational.
+
+#### AdGuard Home DNS Monitoring
+
+Prometheus scrapes `blackbox_exporter:9115/probe` on cato's Compose monitoring network with a 7-second timeout. The `adguard-dns` job passes `192.168.188.12:53` as the probe target, preserves it as `instance`, and uses `module` to distinguish the external and internal checks. Blackbox Exporter uses a 5-second timeout and has no published host port.
+
+The [DNS rule group](../monitoring/prometheus/rules/adguard-dns.yml) records `probe_success` only when it is binary and shares a timestamp with the latest successful scrape, at most 120 seconds old. A valid failed result can trigger the probe's resolution alert. Missing, invalid, or stale data can trigger a single telemetry alert under `host=dns-01`, even when both targets disappear. The [synthetic tests](../monitoring/prometheus/tests/adguard-dns.test.yml) exercise failure and recovery without querying the resolver.
+
+Both probes check A records over IPv4 UDP from cato. IPv6, TCP, other client paths, and other DNS records remain outside their coverage. The AdGuard Statistics Exporter is intentionally deferred because API authentication would travel over unencrypted HTTP and the extra exporter would add operational complexity for telemetry the homelab does not currently need.
 
 #### Monitoring Network Exposure
 
