@@ -61,6 +61,24 @@ echo "Building and starting application..."
 docker compose up --build -d
 
 if [[ "$monitoring_enabled" == true ]]; then
+    echo "Recreating Blackbox Exporter to load current configuration..."
+    docker compose up -d --no-deps --force-recreate blackbox_exporter
+
+    blackbox_ready=false
+    for _ in {1..30}; do
+        if docker compose exec -T blackbox_exporter wget -q -T 2 -O /dev/null http://127.0.0.1:9115/-/healthy </dev/null; then
+            blackbox_ready=true
+            break
+        fi
+        sleep 1
+    done
+
+    if [[ "$blackbox_ready" != true ]]; then
+        echo "Blackbox Exporter did not become ready."
+        docker compose logs blackbox_exporter
+        exit 1
+    fi
+
     echo "Waiting for Alertmanager readiness..."
     alertmanager_ready=false
 

@@ -159,11 +159,13 @@ jobs:
           promtool_docker check rules /etc/prometheus/rules/cato-backup.yml
           promtool_docker check rules /etc/prometheus/rules/operational.yml /etc/prometheus/rules/maintenance.yml
           promtool_docker check rules /etc/prometheus/rules/adguard-dns.yml
+          promtool_docker check rules /etc/prometheus/rules/jellyfin-http.yml
           promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
           promtool_docker test rules /etc/prometheus/tests/proxmox-backup.test.yml
           promtool_docker test rules /etc/prometheus/tests/cato-backup.test.yml
           promtool_docker test rules /etc/prometheus/tests/operational.test.yml /etc/prometheus/tests/maintenance.test.yml
           promtool_docker test rules /etc/prometheus/tests/adguard-dns.test.yml
+          promtool_docker test rules /etc/prometheus/tests/jellyfin-http.test.yml
 
       - name: Validate Alertmanager configuration
         run: |

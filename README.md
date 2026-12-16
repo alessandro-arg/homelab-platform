@@ -196,13 +196,16 @@ homelab-platform/
 │   ├── prometheus/
 │   │   ├── prometheus.yml
 │   │   ├── rules/
+│   │   │   ├── jellyfin-http.yml
 │   │   │   ├── nas-backup.yml
 │   │   │   └── proxmox-backup.yml
 │   │   └── tests/
+│   │       ├── jellyfin-http.test.yml
 │   │       ├── nas-backup.test.yml
 │   │       └── proxmox-backup.test.yml
 │   └── grafana/
 │       ├── dashboards/
+│       │   ├── jellyfin-01-overview.json
 │       │   ├── rpi-01-overview.json
 │       │   ├── nas-01-overview.json
 │       │   ├── pve-01-overview.json
@@ -550,7 +553,7 @@ Validate Alertmanager config and password file if monitoring is enabled
 docker compose up --build -d
     |
     v
-Check Alertmanager readiness if monitoring is enabled
+Recreate Blackbox Exporter and check exporter and Alertmanager readiness if monitoring is enabled
     |
     v
 Restart Prometheus and check readiness if it is running
@@ -590,6 +593,24 @@ If automated deployment is unavailable, use Bash to update the Raspberry Pi manu
 
   docker compose up --build -d
 
+  compose_services="$(docker compose config --services)"
+  if grep -qx blackbox_exporter <<< "$compose_services"; then
+    docker compose up -d --no-deps --force-recreate blackbox_exporter
+    blackbox_ready=false
+    for _ in {1..30}; do
+      if docker compose exec -T blackbox_exporter wget -q -T 2 -O /dev/null http://127.0.0.1:9115/-/healthy </dev/null; then
+        blackbox_ready=true
+        break
+      fi
+      sleep 1
+    done
+    if [[ "$blackbox_ready" != true ]]; then
+      echo "Blackbox Exporter did not become ready." >&2
+      docker compose logs blackbox_exporter
+      exit 1
+    fi
+  fi
+
   if docker compose ps --services --status running | grep -qx prometheus; then
     docker compose restart prometheus
     prometheus_ready=false
@@ -612,7 +633,7 @@ If automated deployment is unavailable, use Bash to update the Raspberry Pi manu
 )
 ```
 
-Compose can reuse the running Prometheus container when only bind-mounted configuration or rule files change. Restarting Prometheus loads those changes, and the readiness check confirms it can serve requests. The restart and check run only when Prometheus is running after Compose starts the services, so the same procedure works with the monitoring profile disabled.
+With monitoring enabled, recreating only Blackbox Exporter loads its current bind-mounted configuration before the Prometheus restart. The readiness check queries the exporter's own `/-/healthy` endpoint. Jellyfin availability is evaluated separately by Prometheus. Restarting Prometheus loads its current scrape configuration and rules, and its readiness check confirms it can serve requests.
 
 For a manual rollout with monitoring enabled, follow [Alertmanager provisioning](#alertmanager-email) before starting Compose and verify `curl -fsS http://127.0.0.1:9093/-/ready` afterward.
 
@@ -678,7 +699,7 @@ It contains:
 
 - `prometheus` - metrics collection, time-series storage, and rule evaluation
 - `alertmanager` - grouped email notifications for Prometheus alerts
-- `blackbox_exporter` - external and internal DNS probes for AdGuard Home
+- `blackbox_exporter` - AdGuard Home DNS probes and the Jellyfin HTTP health probe
 - `node_exporter` - Raspberry Pi host metrics
 - `cadvisor` - Docker container metrics
 - `grafana` - dashboards and visualization
@@ -700,7 +721,7 @@ nas-01 Node Exporter ──────┼──> Prometheus on cato ───> 
 pve-01 Node Exporter ──────┘
 ```
 
-The six cato monitoring containers run on the Compose monitoring network. Prometheus evaluates rules every 15 seconds and scrapes 11 targets, including two AdGuard DNS probes every 60 seconds.
+The six cato monitoring containers run on the Compose monitoring network. Prometheus evaluates rules every 15 seconds and scrapes 12 targets, including two AdGuard DNS probes and one Jellyfin HTTP probe every 60 seconds.
 
 Prometheus, Alertmanager, and Grafana use persistent Docker volumes. Prometheus has `7d` time retention and a `1GB` size retention setting. See [Monitoring Architecture](docs/architecture.md#monitoring-architecture) for the scrape topology, storage behavior, and alert rules.
 
@@ -766,7 +787,7 @@ curl -fsS http://127.0.0.1:9093/-/ready
 
 Check `docker compose logs --since 5m alertmanager` for the reload result. If the reload fails, atomically restore the protected copy and repeat the reload and readiness checks. For a full rollback after deployment, remove the reminder rule and let any active reminder expire before removing its route.
 
-After rollout, verify that Prometheus lists `alertmanager:9093` in `/api/v1/alertmanagers`. On a healthy stack, expect 11/11 scrape targets up, both DNS probe results equal to 1, eight filesystem utilization series, and 24 healthy alert rules (23 incidents and one reminder). To test incident email, submit one self-expiring alert from an SSH session on cato.
+After rollout, verify that Prometheus lists `alertmanager:9093` in `/api/v1/alertmanagers`. On a healthy stack, expect 12/12 scrape targets up, both DNS probe results and the Jellyfin probe result equal to 1, eight filesystem utilization series, and 26 healthy alert rules (25 incidents and one reminder). To test incident email, submit one self-expiring alert from an SSH session on cato.
 
 ```bash
 test_host="smtp-test-$(date -u +%s)"
@@ -805,6 +826,12 @@ Blackbox Exporter probes `dns-01` at `192.168.188.12:53` over IPv4 UDP every min
 
 The two A record checks cover the path from cato over IPv4 UDP. IPv6, DNS over TCP, and other client paths are outside that coverage. AdGuard statistics collection is deferred while API authentication would travel over unencrypted HTTP. The probes cover the current monitoring need without a separate exporter to operate.
 
+### Jellyfin HTTP and Backup Monitoring
+
+The `jellyfin-http` job uses Blackbox Exporter to check `http://192.168.188.13:8096/health` each minute. A healthy response is HTTP 200 with a `Healthy` body. `JellyfinUnavailable` warns after 15 minutes of validated failed probes. `JellyfinHTTPMetricsMissing` warns after two minutes without a valid result from a recent successful scrape. The HTTP status code is diagnostic.
+
+The application-consistent LXC 103 backup starts Sundays at 05:00 Europe/Berlin and temporarily stops Jellyfin. Short interruptions are visible in Grafana. A continuous outage that reaches the hold alerts during a backup as well. The backup uses the existing seven-day Proxmox deadline.
+
 ### Monthly Maintenance Reminder
 
 `MonthlyMaintenanceReminder` becomes active from 08:00 through 08:09:59 UTC on the first day of each month. The dedicated email receiver matches `maintenance="monthly"` and `severity="info"`. It sends one email on the first evaluation and delivery cycle under normal operation. It groups by alert name, has no initial wait, checks updates every five minutes, and allows repeats only after 24 hours. The receiver suppresses resolved mail. The email checklist is for the operator to carry out manually.
@@ -829,7 +856,9 @@ Grafana uses a provisioned Prometheus data source.
 
 [dns-01 Overview](monitoring/grafana/dashboards/dns-01-overview.json) shows external and local DNS results, duration for successful probes, and backup telemetry for **LXC 102**. Overall DNS availability is healthy when both probes pass, failed when either probe confirms failure, and **No data** when the result is otherwise unknown.
 
-The five dashboards are file-provisioned with UI updates disabled. After deployment, open `http://<raspberry-pi-lan-ip>:3000` from the trusted LAN and look under **Dashboards** in the **Homelab** folder. Confirm the Proxmox dashboard and the existing dashboards during [production acceptance](docs/roadmap.md#proxmox-monitoring-follow-up).
+[`jellyfin-01 Overview`](monitoring/grafana/dashboards/jellyfin-01-overview.json) shows service availability, HTTP status, and backup telemetry for **LXC 103**.
+
+The six dashboards are file-provisioned with UI updates disabled. After deployment, open `http://<raspberry-pi-lan-ip>:3000` from the trusted LAN and look under **Dashboards** in the **Homelab** folder.
 
 ### Monitoring Troubleshooting
 
@@ -856,19 +885,19 @@ ssh -N -o ExitOnForwardFailure=yes \
   -L 127.0.0.1:19090:127.0.0.1:9090 cato
 ```
 
-After deployment, the following API calls check readiness and show the NAS and Proxmox targets, rule health, and active alerts. The JSON-filtering examples require `jq` on the machine where you run them.
+After deployment, the following API calls check readiness and show the NAS, Proxmox, and Jellyfin targets, rule health, and active alerts. The JSON-filtering examples require `jq` on the machine where you run them.
 
 ```bash
 prom=http://127.0.0.1:9090
 curl -fsS "$prom/-/ready"
 curl -fsS "$prom/api/v1/targets?state=active" |
-  jq '.data.activeTargets[] | select(.labels.job == "nas-01-node" or .labels.job == "pve-01-node") |
+  jq '.data.activeTargets[] | select(.labels.job | IN("nas-01-node", "pve-01-node", "jellyfin-http")) |
       {labels, health, lastScrape, lastError}'
 curl -fsS "$prom/api/v1/rules" |
-  jq '.data.groups[] | select(.name == "nas-backup" or .name == "proxmox-backup") |
+  jq '.data.groups[] | select(.name | IN("nas-backup", "proxmox-backup", "jellyfin-http")) |
       .rules[] | {name, health, state, lastError}'
 curl -fsS "$prom/api/v1/alerts" |
-  jq '.data.alerts[] | select(.labels.job == "nas-01-node" or .labels.job == "pve-01-node")'
+  jq '.data.alerts[] | select(.labels.job | IN("nas-01-node", "pve-01-node", "jellyfin-http"))'
 ```
 
 Query `up` to see which configured targets are being scraped successfully.
@@ -877,7 +906,7 @@ Query `up` to see which configured targets are being scraped successfully.
 curl -fsSG "$prom/api/v1/query" --data-urlencode 'query=up'
 ```
 
-Prometheus is configured to scrape five targets on cato, two on the Docker VM, one on the NAS, one on Proxmox, and two probes for `dns-01` through Blackbox Exporter.
+Prometheus is configured to scrape five targets on cato, two on the Docker VM, one on the NAS, one on Proxmox, and three probes through Blackbox Exporter.
 
 ```text
 cato            backend:8000, prometheus:9090, alertmanager:9093, node_exporter:9100, cadvisor:8080
@@ -885,6 +914,7 @@ vm-docker-01    192.168.188.21:9100, 192.168.188.21:8081
 nas-01          192.168.188.11:9100
 pve-01          192.168.188.10:9100
 dns-01          192.168.188.12:53 (dns_external and dns_internal via blackbox_exporter:9115/probe)
+jellyfin-01     http://192.168.188.13:8096/health (jellyfin_health via blackbox_exporter:9115/probe)
 ```
 
 A healthy scrape reports `up = 1`. The NAS and Proxmox rules also require the sample to be at most 60 seconds old. If the NAS target is healthy and backup panels show **No data**, use these queries to compare the raw metrics with the recording-rule results.
@@ -913,9 +943,21 @@ prom_query 'timestamp(homelab_backup_last_success_timestamp_seconds{job="pve-01-
 prom_query '{__name__=~"pve:.*",job="pve-01-node",instance="192.168.188.10:9100"}'
 ```
 
-Expect four gauges for each of `vm-100`, `vm-101`, `lxc-102` (`dns-01`), and `host-config`. Use `timestamp()` on each gauge separately to compare its sample timestamp with the scrape. Check for missing fields, invalid run status, and a reported success with missing or zero success timestamps. **Never recorded** represents a trusted zero historical success timestamp. Check time synchronization on both hosts if an event timestamp exceeds the scrape timestamp. The metrics files update when backups run, so an old modification time is expected between events.
+Expect four gauges for each of `vm-100`, `vm-101`, `lxc-102` (`dns-01`), `lxc-103` (`jellyfin-01`), and `host-config`. Use `timestamp()` on each gauge separately to compare its sample timestamp with the scrape. Check for missing fields, invalid run status, and a reported success with missing or zero success timestamps. **Never recorded** represents a trusted zero historical success timestamp. Check time synchronization on both hosts if an event timestamp exceeds the scrape timestamp. The metrics files update when backups run, so an old modification time is expected between events.
 
-VM and LXC 102 backup alerts use the RP-02 threshold of seven days since successful backup validation completed. `ProxmoxVMBackupOverdue` keeps its existing name and identifies LXC 102 through `dataset="lxc-102"`. VM backups start weekly on Sunday at 04:30 Europe/Berlin. Daylight-saving changes and run duration can cause the threshold to be crossed before the next validation completes. Host configuration backups are change-based and their ages are informational. VM validation is VMA archive verification, and host configuration validation is a full Restic repository integrity check. A successful restore requires its own test. [Proxmox backup telemetry](docs/architecture.md#proxmox-backup-telemetry)
+VM and LXC backup alerts use the RP-02 threshold of seven days since successful backup validation completed. `ProxmoxVMBackupOverdue` identifies each backup by its `dataset` label. VM backups start weekly on Sunday at 04:30 Europe/Berlin. Daylight-saving changes and run duration can cause the threshold to be crossed before the next validation completes. Host configuration backups are change-based and their ages are informational. VM validation is VMA archive verification, and host configuration validation is a full Restic repository integrity check. A successful restore requires its own test. [Proxmox backup telemetry](docs/architecture.md#proxmox-backup-telemetry)
+
+Production acceptance for the Jellyfin monitoring integration is pending. After rollout, use the same `prom_query` function on cato and verify the dashboard against the live recordings.
+
+```bash
+docker compose logs --since 10m blackbox_exporter
+curl -fsS -i --max-time 7 http://192.168.188.13:8096/health
+prom_query 'up{job="jellyfin-http"}'
+prom_query '{__name__=~"jellyfin:http_.*|adguard:dns_probe_result"}'
+prom_query '{__name__=~"homelab_backup_last_.*|pve:backup_.*",job="pve-01-node",dataset="lxc-103"}'
+```
+
+During healthy operation, expect a Jellyfin result of `1` and status `200`, both AdGuard results of `1`, four raw and four recorded backup gauges for LXC 103, and six populated panels in `jellyfin-01 Overview`.
 
 For cato, query `node_textfile_scrape_error{job="node",instance="node_exporter:9100"}` and `{__name__=~"homelab_backup_last_.*",job="node",instance="node_exporter:9100"}`. Expect 16 gauges across four datasets. Local monitoring can point `CATO_METRICS_DIR` at a disposable directory. An empty directory shows **No data** for all four datasets. [Cato backup telemetry](docs/architecture.md#cato-backup-telemetry)
 
@@ -957,11 +999,13 @@ For the Prometheus and Blackbox Exporter checks on Fedora with SELinux, use Bash
   promtool_docker check rules /etc/prometheus/rules/cato-backup.yml
   promtool_docker check rules /etc/prometheus/rules/operational.yml /etc/prometheus/rules/maintenance.yml
   promtool_docker check rules /etc/prometheus/rules/adguard-dns.yml
+  promtool_docker check rules /etc/prometheus/rules/jellyfin-http.yml
   promtool_docker test rules /etc/prometheus/tests/nas-backup.test.yml
   promtool_docker test rules /etc/prometheus/tests/proxmox-backup.test.yml
   promtool_docker test rules /etc/prometheus/tests/cato-backup.test.yml
   promtool_docker test rules /etc/prometheus/tests/operational.test.yml /etc/prometheus/tests/maintenance.test.yml
   promtool_docker test rules /etc/prometheus/tests/adguard-dns.test.yml
+  promtool_docker test rules /etc/prometheus/tests/jellyfin-http.test.yml
 )
 ```
 

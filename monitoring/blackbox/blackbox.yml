@@ -30,3 +30,15 @@ modules:
       validate_answer_rrs:
         fail_if_none_matches_regexp:
           - '\sIN\s+A\s+192\.168\.188\.11$'
+
+  jellyfin_health:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+      follow_redirects: false
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp:
+        - '^Healthy[[:space:]]*$'
