@@ -365,7 +365,7 @@ An optional `monitoring` Compose profile adds six long-running monitoring servic
 
 - `prometheus` - metrics collection, local time-series storage, and rule evaluation
 - `alertmanager` - grouped email notifications for Prometheus alerts
-- `blackbox_exporter` - AdGuard Home DNS probes
+- `blackbox_exporter` - AdGuard Home DNS probes and the Jellyfin HTTP health probe
 - `node_exporter` - Raspberry Pi host metrics
 - `cadvisor` - Docker container resource metrics
 - `grafana` - dashboards and visualization
@@ -757,7 +757,7 @@ Docker Compose
     |
     +--> Frontend / Nginx
     |
-    +--> Monitoring services (check Alertmanager readiness, restart and check running Prometheus)
+    +--> Monitoring services (recreate and check Blackbox Exporter, check Alertmanager, restart and check Prometheus)
 ```
 
 The GitHub-hosted deployment runner authenticates to Tailscale using OpenID Connect workload identity rather than requiring a persistent self-hosted GitHub runner on the Raspberry Pi.
@@ -771,6 +771,7 @@ The deployment script refuses to continue when:
 - `origin/main` does not match the GitHub commit being deployed
 - the Git history cannot be fast-forwarded
 - monitoring is enabled and Alertmanager configuration, password-file access, or readiness fails
+- monitoring is enabled and Blackbox Exporter recreation or its own readiness check fails
 - Prometheus is running after Compose starts the services and fails the restart or readiness check
 - Alembic migration fails
 - the backend does not become healthy
@@ -796,12 +797,13 @@ nas-01: publisher -> textfile -> Node Exporter ───────────
 pve-01: backup events -> textfiles -> Node Exporter ──────┤
 vm-docker-01: Node Exporter and cAdvisor ─────────────────┤
 dns-01: AdGuard Home -> Blackbox Exporter probes ─────────┤
+jellyfin-01: Jellyfin -> Blackbox Exporter HTTP probe ────┤
 cato: FastAPI, exporters, Alertmanager, self-scrape ─────┴──> Prometheus on cato
                                                                    ├──> Alerts to Alertmanager ──> SMTP provider
                                                                    └──> Grafana on cato ───> LAN client
 ```
 
-Six monitoring services run in cato's Compose project. Prometheus has 11 configured scrape targets, including two probes for `dns-01`.
+Six monitoring services run in cato's Compose project. Prometheus has 12 configured scrape targets, including two probes for `dns-01` and one for `jellyfin-01`.
 
 | Host         | Scrape job              | Endpoint              |
 | ------------ | ----------------------- | --------------------- |
@@ -815,6 +817,7 @@ Six monitoring services run in cato's Compose project. Prometheus has 11 configu
 | nas-01       | `nas-01-node`           | `192.168.188.11:9100` |
 | pve-01       | `pve-01-node`           | `192.168.188.10:9100` |
 | dns-01       | `adguard-dns`           | `blackbox_exporter:9115/probe` for `192.168.188.12:53` (two modules) |
+| jellyfin-01  | `jellyfin-http`         | `blackbox_exporter:9115/probe` for `http://192.168.188.13:8096/health` |
 
 Prometheus therefore monitors:
 
@@ -826,6 +829,7 @@ Prometheus therefore monitors:
 - NAS availability, system resources, and backup telemetry
 - Proxmox exporter availability, system resources, and backup telemetry
 - AdGuard Home external and internal DNS resolution from cato
+- Jellyfin HTTP health from cato and LXC 103 backup telemetry through the Proxmox scrape
 
 #### FastAPI Metrics
 
@@ -873,7 +877,7 @@ cAdvisor does not publish port `8080` to the host.
 
 #### Prometheus
 
-Prometheus evaluates rules every 15 seconds. The default scrape interval is 15 seconds and the `adguard-dns` interval is 60 seconds. Prometheus stores recent metrics in the persistent `prometheus_data` Docker volume.
+Prometheus evaluates rules every 15 seconds. The default scrape interval is 15 seconds, and the `adguard-dns` and `jellyfin-http` jobs scrape every 60 seconds. Prometheus stores recent metrics in the persistent `prometheus_data` Docker volume.
 
 The local TSDB is configured with both time and size retention.
 
@@ -898,7 +902,7 @@ Prometheus configuration is stored in:
 monitoring/prometheus/prometheus.yml
 ```
 
-The [Prometheus configuration](../monitoring/prometheus/prometheus.yml) registers the NAS, Proxmox, and cato backup rules. Compose mounts `monitoring/prometheus/rules` read-only at `/etc/prometheus/rules`. The deployment script restarts a running Prometheus service to load bind-mounted changes and waits for readiness. Inspect the targets and rule APIs to verify scrapes and rule evaluation.
+The [Prometheus configuration](../monitoring/prometheus/prometheus.yml) registers the backup, operational, maintenance, and probe rules. Compose mounts `monitoring/prometheus/rules` read-only at `/etc/prometheus/rules`. With monitoring enabled, deployment recreates Blackbox Exporter and waits for its own HTTP listener before restarting Prometheus. This loads the current exporter configuration even when the bind-mounted file is the only change. Prometheus has its own readiness check. Inspect the targets and rule APIs to verify scrapes and rule evaluation.
 
 #### Grafana
 
@@ -920,7 +924,7 @@ Dashboard provisioning is configured through:
 monitoring/grafana/provisioning/dashboards/default.yml
 ```
 
-Git stores the definitions for all five dashboards.
+Git stores the definitions for all six dashboards.
 
 ```text
 monitoring/grafana/dashboards/rpi-01-overview.json
@@ -928,6 +932,7 @@ monitoring/grafana/dashboards/vm-docker-01-overview.json
 monitoring/grafana/dashboards/nas-01-overview.json
 monitoring/grafana/dashboards/pve-01-overview.json
 monitoring/grafana/dashboards/dns-01-overview.json
+monitoring/grafana/dashboards/jellyfin-01-overview.json
 ```
 
 `cato Overview` uses the Grafana V2 resource schema. It shows Raspberry Pi availability and resources, container activity, and backup telemetry for four cato datasets. Prometheus continues to scrape FastAPI application metrics through the `backend` job.
@@ -937,6 +942,8 @@ monitoring/grafana/dashboards/dns-01-overview.json
 `pve-01 Overview` uses the existing `Homelab` provider and `prometheus` datasource. It shows host status and resource use alongside backup, validation, and latest-run values for VM 100, VM 101, and host configuration. Backup panels evaluate raw samples against the current successful scrape. **No data** identifies unavailable or untrusted values and **Never recorded** identifies a trusted zero historical success timestamp.
 
 `dns-01 Overview` uses the same provider and datasource. Its eight panels show overall DNS availability, both probe results, durations from successful current scrapes, and recorded LXC 102 backup telemetry. Backup age is highlighted at seven days. The availability panel shows a confirmed failure even if the other probe is unavailable and requires both probes to pass before showing **Healthy**.
+
+`jellyfin-01 Overview` shows the validated HTTP probe result and status code alongside four LXC 103 backup panels. Its backup panels use the same seven-day highlight, **No data**, and **Never recorded** mappings as the DNS dashboard.
 
 The filesystem panels use the verified root mount (`/`, `/dev/mapper/pve-root`, `ext4`) and EFI system partition (`/boot/efi`, `/dev/nvme0n1p2`, `vfat`). They show the capacity and utilization of those mounted filesystems. Proxmox `local-lvm` thin-pool capacity, including VM storage capacity, requires separate telemetry. Disk throughput uses the physical `nvme0n1` device alone. Network throughput uses physical uplink `eno2`, a forwarding member of `vmbr0`. It covers traffic on that uplink, with internal guest traffic outside its measurement scope.
 
@@ -993,9 +1000,9 @@ Prometheus exposes alert state in its interface and API and sends firing and res
 
 #### Proxmox Backup Telemetry
 
-The native Node Exporter on `pve-01` reads backup metrics from `/var/lib/homelab-metrics`, including `restic-proxmox-vm-100.prom`, `restic-proxmox-vm-101.prom`, and `restic-proxmox-host-config.prom`. LXC 102 uses the same textfile collector. The files are updated by backup events and can retain the same modification time between runs. Proxmox rules impose no file-age threshold.
+The native Node Exporter on `pve-01` reads backup metrics from `/var/lib/homelab-metrics`, including `restic-proxmox-vm-100.prom`, `restic-proxmox-vm-101.prom`, and `restic-proxmox-host-config.prom`. LXC 102 and LXC 103 use the same textfile collector. The files are updated by backup events and can retain the same modification time between runs. Proxmox rules impose no file-age threshold.
 
-The four datasets (`vm-100`, `vm-101`, `lxc-102` for `dns-01`, and `host-config`) each publish four gauges.
+The five datasets (`vm-100`, `vm-101`, `lxc-102` for `dns-01`, `lxc-103` for `jellyfin-01`, and `host-config`) each publish four gauges.
 
 | Gauge | Meaning |
 | --- | --- |
@@ -1006,7 +1013,7 @@ The four datasets (`vm-100`, `vm-101`, `lxc-102` for `dns-01`, and `host-config`
 
 The timestamp gauges describe event completion. A failed run preserves the previous successful backup and validation timestamps. A VM 100 failure before VM 101 starts leaves VM 101 telemetry unchanged. A zero historical success timestamp means no success has been recorded. VMA verification checks the VM archive, while the Restic integrity check covers the host configuration repository. A restore test is a separate operation.
 
-VM backups are scheduled weekly on Sunday at 04:30 Europe/Berlin. The RP-02 alert threshold for the VMs and LXC 102 is a rolling 604,800 seconds since successful validation completed. Daylight-saving changes, start delays, and differing run durations can push a regularly scheduled backup past the threshold. Only the five-minute alert hold applies. Host configuration backups are change-based and have no age threshold. Clock skew or an event published during a scrape can temporarily place a timestamp ahead of the scrape timestamp, which makes the value unusable until a scrape timestamp is at or after the event.
+VM backups are scheduled weekly on Sunday at 04:30 Europe/Berlin. The application-consistent LXC 103 backup starts Sundays at 05:00 Europe/Berlin and temporarily stops Jellyfin. Its recovery objectives are a seven-day RPO and a 48-hour RTO. The RP-02 alert threshold for the VMs and both LXCs is a rolling 604,800 seconds since successful validation completed. Daylight-saving changes, start delays, and differing run durations can push a regularly scheduled backup past the threshold. Only the five-minute alert hold applies. Host configuration backups are change-based and have no age threshold. Clock skew or an event published during a scrape can temporarily place a timestamp ahead of the scrape timestamp, which makes the value unusable until a scrape timestamp is at or after the event.
 
 #### Proxmox Alert Evaluation
 
@@ -1015,12 +1022,12 @@ The [Proxmox rule group](../monitoring/prometheus/rules/proxmox-backup.yml) reco
 | Alert | Condition | Hold | Severity |
 | --- | --- | --- | --- |
 | `ProxmoxUnavailable` | Failed, missing, or expired successful scrape. | `2m` | critical |
-| `ProxmoxVMBackupOverdue` | A VM or LXC 102 backup is at least 604,800 seconds old or has a trusted zero backup success timestamp. | `5m` | warning |
+| `ProxmoxVMBackupOverdue` | A VM or LXC backup is at least 604,800 seconds old or has a trusted zero backup success timestamp. | `5m` | warning |
 | `ProxmoxBackupFailed` | Latest run status is failure and the last-run timestamp is valid. | `1m` | warning |
 | `ProxmoxTextfileCollectorError` | The current successful scrape reports a collector error. | `1m` | warning |
 | `ProxmoxBackupMetricsMissing` | Missing or invalid collector state at the target, or missing, invalid, or inconsistent required gauges for an expected dataset. | `2m` | warning |
 
-The overdue rule retains the `ProxmoxVMBackupOverdue` name to preserve existing VM alert identities. The `dataset` label distinguishes `lxc-102` from the two VMs under the same Proxmox host and service labels.
+The overdue rule retains the `ProxmoxVMBackupOverdue` name to preserve existing VM alert identities. The `dataset` label distinguishes `lxc-102` and `lxc-103` from the two VMs under the same Proxmox host and service labels.
 
 A reported success requires a positive last-run timestamp and both positive historical success timestamps. A failure only requires a valid run status and run timestamp, so it can alert alongside an overdue backup or an unrelated missing field. Missing fields for the same dataset share one alert identity. An unavailable exporter suppresses all dependent alerts. A known collector error suppresses the dataset alerts and generic missing-metrics diagnostic. Scrape availability measures exporter reachability, and native Prometheus alerts require cato's Prometheus service to be running. [Troubleshooting queries](../README.md#monitoring-troubleshooting)
 
@@ -1039,6 +1046,12 @@ Prometheus scrapes `blackbox_exporter:9115/probe` on cato's Compose monitoring n
 The [DNS rule group](../monitoring/prometheus/rules/adguard-dns.yml) records `probe_success` only when it is binary and shares a timestamp with the latest successful scrape, at most 120 seconds old. A valid failed result can trigger the probe's resolution alert. Missing, invalid, or stale data can trigger a single telemetry alert under `host=dns-01`, even when both targets disappear. The [synthetic tests](../monitoring/prometheus/tests/adguard-dns.test.yml) exercise failure and recovery without querying the resolver.
 
 Both probes check A records over IPv4 UDP from cato. IPv6, TCP, other client paths, and other DNS records remain outside their coverage. The AdGuard Statistics Exporter is intentionally deferred because API authentication would travel over unencrypted HTTP and the extra exporter would add operational complexity for telemetry the homelab does not currently need.
+
+#### Jellyfin HTTP Monitoring
+
+The `jellyfin-http` job uses the shared Blackbox Exporter and its `jellyfin_health` module. The IPv4 GET probe requires HTTP 200 and a `Healthy` body, with redirects disabled. The module has a five-second timeout and Prometheus allows seven seconds for its scrape.
+
+The [HTTP rules](../monitoring/prometheus/rules/jellyfin-http.yml) require the probe result and diagnostic status code to come from a successful scrape at most 120 seconds old. A validated failed probe can trigger `JellyfinUnavailable` after 15 minutes. A missing or invalid result can trigger `JellyfinHTTPMetricsMissing` after two minutes. Both use warning severity. The probe covers the path from cato to Jellyfin's health endpoint. [Production acceptance checks](../README.md#monitoring-troubleshooting)
 
 #### Monitoring Network Exposure
 

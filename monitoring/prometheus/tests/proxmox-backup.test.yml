@@ -3,7 +3,7 @@ rule_files:
 evaluation_interval: 15s
 tests:
 
-  - name: healthy_target_and_four_datasets_with_old_event_files
+  - name: healthy_target_and_five_datasets_with_old_event_files
     start_timestamp: &start 1700000000
     interval: &interval 15s
     input_series:
@@ -39,6 +39,18 @@ tests:
       - &healthy_lxc_run
         series: &lxc_run 'homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-102"}'
         values: '1699999760x36'
+      - &healthy_lxc_103_backup
+        series: &lxc_103_backup 'homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
+        values: '1699999700x36'
+      - &healthy_lxc_103_check
+        series: &lxc_103_check 'homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
+        values: '1699999730x36'
+      - &healthy_lxc_103_status
+        series: &lxc_103_status 'homelab_backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
+        values: '1x36'
+      - &healthy_lxc_103_run
+        series: &lxc_103_run 'homelab_backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
+        values: '1699999760x36'
       - series: &host_config_backup 'homelab_backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
         values: '1690000000x36'
       - series: &host_config_check 'homelab_backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
@@ -73,6 +85,8 @@ tests:
             value: 4
           - labels: '{dataset="lxc-102"}'
             value: 4
+          - labels: '{dataset="lxc-103"}'
+            value: 4
           - labels: '{dataset="host-config"}'
             value: 4
       - expr: 'pve:expected_backup_dataset'
@@ -83,6 +97,8 @@ tests:
           - labels: 'pve:expected_backup_dataset{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-101"}'
             value: 1
           - labels: 'pve:expected_backup_dataset{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-102"}'
+            value: 1
+          - labels: 'pve:expected_backup_dataset{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
             value: 1
           - labels: 'pve:expected_backup_dataset{job="pve-01-node",instance="192.168.188.10:9100",dataset="host-config"}'
             value: 1
@@ -96,6 +112,17 @@ tests:
           - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
             value: 1
           - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="vm-100"}'
+            value: 1699999760
+      - expr: '{__name__=~"pve:backup_.*",dataset="lxc-103"}'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
+            value: 1699999700
+          - labels: 'pve:backup_last_check_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
+            value: 1699999730
+          - labels: 'pve:backup_last_run_success{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
+            value: 1
+          - labels: 'pve:backup_last_run_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
             value: 1699999760
       - expr: '{__name__=~"pve:backup_.*",dataset="host-config"}'
         eval_time: 6m
@@ -208,6 +235,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
         eval_time: 5m45s
@@ -305,6 +336,14 @@ tests:
         values: '1'
       - series: *lxc_run
         values: '1699999700'
+      - series: *lxc_103_backup
+        values: '1699999700'
+      - series: *lxc_103_check
+        values: '1699999700'
+      - series: *lxc_103_status
+        values: '1'
+      - series: *lxc_103_run
+        values: '1699999700'
     promql_expr_test:
       - expr: 'pve:successful_scrape_timestamp_seconds'
         eval_time: 1m
@@ -383,6 +422,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: 'count(homelab_backup_last_success_timestamp_seconds{dataset="vm-100"})'
         eval_time: 15s
@@ -488,6 +531,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: 'pve:backup_last_success_timestamp_seconds{dataset="vm-100"}'
         eval_time: 0s
@@ -564,6 +611,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
         eval_time: 5m
@@ -615,6 +666,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: 'pve:expected_backup_dataset{dataset="vm-101"}'
         eval_time: 2m
@@ -701,6 +756,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
         eval_time: 0s
@@ -780,6 +839,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: 'pve:backup_last_success_timestamp_seconds{dataset="vm-100"}'
         eval_time: 0s
@@ -898,6 +961,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: '{__name__=~"pve:backup_.*",dataset="vm-100"}'
         eval_time: 0s
@@ -1055,6 +1122,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: 'count by (alertname, alertstate, dataset) (ALERTS)'
         eval_time: 2m
@@ -1143,6 +1214,10 @@ tests:
       - *healthy_lxc_check
       - *healthy_lxc_status
       - *healthy_lxc_run
+      - *healthy_lxc_103_backup
+      - *healthy_lxc_103_check
+      - *healthy_lxc_103_status
+      - *healthy_lxc_103_run
     promql_expr_test:
       - expr: 'pve:textfile_collector_status'
         eval_time: 15s
@@ -1278,3 +1353,161 @@ tests:
       - expr: *lxc_alerts
         eval_time: 9m
         exp_samples: []
+
+  - name: lxc_103_at_exact_seven_day_threshold_then_recovers
+    start_timestamp: *start
+    interval: *interval
+    input_series:
+      - series: *raw_up
+        values: '1x36'
+      - series: *raw_collector
+        values: '0x36'
+      - series: *lxc_103_backup
+        values: '1699395201 1699395215x20 1700000330x14'
+      - series: *lxc_103_check
+        values: '1699395230x21 1700000330x14'
+      - *healthy_lxc_103_status
+      - series: *lxc_103_run
+        values: '1699395260x21 1700000330x14'
+    promql_expr_test:
+      - expr: &lxc_103_age 'time() - pve:backup_last_success_timestamp_seconds{dataset="lxc-103"}'
+        eval_time: 0s
+        exp_samples:
+          - labels: &lxc_103_labels '{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
+            value: 604799
+      - expr: *lxc_103_age
+        eval_time: 15s
+        exp_samples:
+          - labels: *lxc_103_labels
+            value: 604800
+      - expr: &lxc_103_alerts 'count by (alertname, alertstate) (ALERTS{dataset="lxc-103"})'
+        eval_time: 0s
+        exp_samples: []
+      - expr: *lxc_103_alerts
+        eval_time: 15s
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="pending"}'
+            value: 1
+      - expr: *lxc_103_alerts
+        eval_time: 5m30s
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ProxmoxVMBackupOverdue
+        exp_alerts: []
+      - eval_time: 5m15s
+        alertname: ProxmoxVMBackupOverdue
+        exp_alerts:
+          - exp_labels:
+              job: pve-01-node
+              instance: 192.168.188.10:9100
+              host: pve-01
+              service: proxmox-backup
+              severity: warning
+              dataset: lxc-103
+            exp_annotations:
+              summary: Proxmox backup overdue for lxc-103 on pve-01
+              description: The last validated backup is at least seven days old or no successful backup has been recorded.
+
+  - name: lxc_103_missing_and_invalid_metrics_and_failed_run_then_recovery
+    start_timestamp: *start
+    interval: 1m
+    input_series:
+      - series: *raw_up
+        values: '1x9'
+      - series: *raw_collector
+        values: '0x9'
+      - series: *lxc_103_backup
+        values: '_x3 1699999700x5 1700000540'
+      - series: *lxc_103_check
+        values: '_x3 1699999730 _ 1700000540x1 1699999730x1 1700000540'
+      - series: *lxc_103_status
+        values: '_x3 1x1 2x1 0x1 1'
+      - series: *lxc_103_run
+        values: '_x3 1700000180x3 1700000420x1 1700000540'
+    promql_expr_test:
+      - expr: *lxc_103_alerts
+        eval_time: 2m
+        exp_samples: *lxc_metrics_missing
+      - expr: *lxc_103_alerts
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'pve:backup_last_check_success_timestamp_seconds{dataset="lxc-103"}'
+        eval_time: 4m
+        exp_samples: []
+      - expr: '{__name__=~"pve:backup_last_(check_success_timestamp_seconds|run_success)",dataset="lxc-103"}'
+        eval_time: 5m
+        exp_samples: []
+      - expr: *lxc_103_alerts
+        eval_time: 6m
+        exp_samples: *lxc_metrics_missing
+      - expr: *lxc_103_alerts
+        eval_time: 8m
+        exp_samples:
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="firing"}'
+            value: 1
+      - expr: 'pve:backup_last_success_timestamp_seconds{dataset="lxc-103"}'
+        eval_time: 8m
+        exp_samples:
+          - labels: 'pve:backup_last_success_timestamp_seconds{job="pve-01-node",instance="192.168.188.10:9100",dataset="lxc-103"}'
+            value: 1699999700
+      - expr: *lxc_103_alerts
+        eval_time: 9m
+        exp_samples: []
+
+  - name: lxc_103_exporter_and_collector_failures_suppress_dataset_alerts
+    start_timestamp: *start
+    interval: 1m
+    input_series:
+      - series: *raw_up
+        values: '1x5 0x2 1x2'
+      - series: *raw_collector
+        values: '0x8 1x1 0'
+      - series: *lxc_103_backup
+        values: '1699395000x10 1700000660'
+      - series: *lxc_103_check
+        values: '_x11 1700000660'
+      - series: *lxc_103_status
+        values: '0x10 1'
+      - series: *lxc_103_run
+        values: '1699999760x10 1700000660'
+    promql_expr_test:
+      - expr: *lxc_103_alerts
+        eval_time: 5m
+        exp_samples:
+          - labels: '{alertname="ProxmoxVMBackupOverdue",alertstate="firing"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupFailed",alertstate="firing"}'
+            value: 1
+          - labels: '{alertname="ProxmoxBackupMetricsMissing",alertstate="firing"}'
+            value: 1
+      - expr: *lxc_103_alerts
+        eval_time: 6m
+        exp_samples: []
+      - expr: &lxc_103_recordings '{__name__=~"pve:backup_.*",dataset="lxc-103"}'
+        eval_time: 6m
+        exp_samples: []
+      - expr: *lxc_103_alerts
+        eval_time: 10m
+        exp_samples: []
+      - expr: *lxc_103_recordings
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'count({__name__=~"pve:backup_.*",dataset="lxc-103"})'
+        eval_time: 11m
+        exp_samples:
+          - labels: '{}'
+            value: 4
+      - expr: *lxc_103_alerts
+        eval_time: 11m
+        exp_samples: []
+      - expr: 'count by (alertname, alertstate) (ALERTS{alertname="ProxmoxUnavailable"})'
+        eval_time: 8m
+        exp_samples:
+          - labels: '{alertname="ProxmoxUnavailable",alertstate="firing"}'
+            value: 1
+      - expr: 'count by (alertname, alertstate) (ALERTS{alertname="ProxmoxTextfileCollectorError"})'
+        eval_time: 10m
+        exp_samples:
+          - labels: '{alertname="ProxmoxTextfileCollectorError",alertstate="firing"}'
+            value: 1

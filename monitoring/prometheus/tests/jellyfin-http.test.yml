@@ -1,0 +1,195 @@
+rule_files:
+  - ../rules/jellyfin-http.yml
+evaluation_interval: 15s
+tests:
+  - name: healthy_then_brief_failure_then_sustained_failure_and_recovery
+    interval: 1m
+    input_series:
+      - series: &up 'up{job="jellyfin-http",instance="http://192.168.188.13:8096/health",module="jellyfin_health"}'
+        values: '1x29'
+      - series: &success 'probe_success{job="jellyfin-http",instance="http://192.168.188.13:8096/health",module="jellyfin_health"}'
+        values: '1 0x5 1 0x17 1x3'
+      - series: &status 'probe_http_status_code{job="jellyfin-http",instance="http://192.168.188.13:8096/health",module="jellyfin_health"}'
+        values: '200 503x2 0x1 200x23'
+    promql_expr_test:
+      - expr: jellyfin:http_probe_result
+        eval_time: 0s
+        exp_samples: &healthy
+          - labels: &result_labels 'jellyfin:http_probe_result{job="jellyfin-http",instance="http://192.168.188.13:8096/health",module="jellyfin_health"}'
+            value: 1
+      - expr: jellyfin:http_status_code
+        eval_time: 0s
+        exp_samples: &http_ok
+          - labels: &status_labels 'jellyfin:http_status_code{job="jellyfin-http",instance="http://192.168.188.13:8096/health",module="jellyfin_health"}'
+            value: 200
+      - expr: jellyfin:http_status_code
+        eval_time: 1m
+        exp_samples:
+          - labels: *status_labels
+            value: 503
+      - expr: jellyfin:http_status_code
+        eval_time: 4m
+        exp_samples:
+          - labels: *status_labels
+            value: 0
+      - expr: jellyfin:http_status_code
+        eval_time: 6m
+        exp_samples: *http_ok
+      - expr: jellyfin:http_probe_result
+        eval_time: 6m
+        exp_samples: &failed
+          - labels: *result_labels
+            value: 0
+      - expr: &alerts 'count by (alertname, alertstate) (ALERTS)'
+        eval_time: 7m
+        exp_samples: []
+      - expr: *alerts
+        eval_time: 22m45s
+        exp_samples: &unavailable_pending
+          - labels: '{alertname="JellyfinUnavailable",alertstate="pending"}'
+            value: 1
+      - expr: *alerts
+        eval_time: 26m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 23m
+        alertname: JellyfinUnavailable
+        exp_alerts:
+          - exp_labels: &alert_labels
+              job: jellyfin-http
+              instance: http://192.168.188.13:8096/health
+              module: jellyfin_health
+              severity: warning
+              host: jellyfin-01
+              service: jellyfin-http
+            exp_annotations:
+              summary: Jellyfin HTTP health check failed
+              description: The probe from cato to http://192.168.188.13:8096/health has failed for 15 minutes.
+
+  - name: failed_then_absent_scrape_replaces_application_failure_with_telemetry_alert
+    interval: 1m
+    input_series:
+      - series: *up
+        values: '1x15 0 stale _x2 1x2'
+      - series: *success
+        values: '0x19 1x2'
+      - series: *status
+        values: '503x19 200x2'
+    promql_expr_test:
+      - expr: *alerts
+        eval_time: 15m
+        exp_samples:
+          - labels: '{alertname="JellyfinUnavailable",alertstate="firing"}'
+            value: 1
+      - expr: jellyfin:http_probe_result
+        eval_time: 16m
+        exp_samples: []
+      - expr: jellyfin:http_status_code
+        eval_time: 16m
+        exp_samples: []
+      - expr: *alerts
+        eval_time: 17m45s
+        exp_samples: &metrics_missing_pending
+          - labels: '{alertname="JellyfinHTTPMetricsMissing",alertstate="pending"}'
+            value: 1
+      - expr: *alerts
+        eval_time: 19m
+        exp_samples: &metrics_missing_firing
+          - labels: '{alertname="JellyfinHTTPMetricsMissing",alertstate="firing"}'
+            value: 1
+      - expr: *alerts
+        eval_time: 20m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: JellyfinHTTPMetricsMissing
+        exp_alerts:
+          - exp_labels: *alert_labels
+            exp_annotations:
+              summary: Jellyfin HTTP probe telemetry unavailable
+              description: The Jellyfin probe has lacked a valid result from a recent successful scrape for 2 minutes. Check the jellyfin-http target and its up and probe_success metrics.
+
+  - name: successful_scrapes_with_missing_invalid_or_previous_probe_samples
+    interval: 1m
+    input_series:
+      - series: *up
+        values: '1x8'
+      - series: *success
+        values: '1 _ 2 NaN stale 0 1x2'
+      - series: *status
+        values: '200 _ 700 200.5 0 200 stale _x2'
+    promql_expr_test:
+      - expr: jellyfin:http_probe_result
+        eval_time: 1m
+        exp_samples: []
+      - expr: jellyfin:http_status_code
+        eval_time: 1m
+        exp_samples: []
+      - expr: jellyfin:http_probe_result
+        eval_time: 2m
+        exp_samples: []
+      - expr: jellyfin:http_status_code
+        eval_time: 2m
+        exp_samples: []
+      - expr: jellyfin:http_probe_result
+        eval_time: 3m
+        exp_samples: []
+      - expr: jellyfin:http_status_code
+        eval_time: 3m
+        exp_samples: []
+      - expr: *alerts
+        eval_time: 3m
+        exp_samples: *metrics_missing_firing
+      - expr: *alerts
+        eval_time: 4m
+        exp_samples: *metrics_missing_firing
+      - expr: *alerts
+        eval_time: 5m
+        exp_samples: *unavailable_pending
+      - expr: jellyfin:http_probe_result
+        eval_time: 6m
+        exp_samples: *healthy
+      - expr: jellyfin:http_status_code
+        eval_time: 6m
+        exp_samples: []
+      - expr: *alerts
+        eval_time: 8m
+        exp_samples: []
+
+  - name: successful_scrape_expires_at_freshness_boundary_without_stale_markers
+    interval: 1m
+    input_series:
+      - series: *up
+        values: '1 _x4 1x2'
+      - series: *success
+        values: '0 _x4 1x2'
+      - series: *status
+        values: '503 _x4 200x2'
+      - series: 'up{job="jellyfin-http",instance="http://192.168.188.14:8096/health",module="jellyfin_health"}'
+        values: '1x7'
+      - series: 'probe_success{job="jellyfin-http",instance="http://192.168.188.14:8096/health",module="jellyfin_health"}'
+        values: '1x7'
+    promql_expr_test:
+      - expr: jellyfin:http_probe_result
+        eval_time: 2m
+        exp_samples: *failed
+      - expr: jellyfin:http_status_code
+        eval_time: 2m
+        exp_samples:
+          - labels: *status_labels
+            value: 503
+      - expr: jellyfin:http_probe_result
+        eval_time: 2m15s
+        exp_samples: []
+      - expr: jellyfin:http_status_code
+        eval_time: 2m15s
+        exp_samples: []
+      - expr: *alerts
+        eval_time: 4m
+        exp_samples: *metrics_missing_pending
+      - expr: *alerts
+        eval_time: 4m15s
+        exp_samples: *metrics_missing_firing
+      - expr: *alerts
+        eval_time: 5m
+        exp_samples: []

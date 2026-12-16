@@ -1,0 +1,56 @@
+groups:
+  - name: jellyfin-http
+    rules:
+      # Use only binary probe results from the latest successful scrape, at most 120 seconds old.
+      - record: jellyfin:http_probe_result
+        expr: |
+          (
+            (probe_success{job="jellyfin-http"} == 0)
+            or (probe_success{job="jellyfin-http"} == 1)
+          )
+          and on (job, instance, module) (
+            timestamp(probe_success{job="jellyfin-http"}) == on (job, instance, module) (
+              (timestamp(up{job="jellyfin-http",instance="http://192.168.188.13:8096/health",module="jellyfin_health"}) >= time() - 120)
+              and on (job, instance, module) (up{job="jellyfin-http"} == 1)
+            )
+          )
+
+      # Blackbox reports zero when it receives no HTTP response.
+      - record: jellyfin:http_status_code
+        expr: |
+          (
+            (probe_http_status_code{job="jellyfin-http"} == 0)
+            or (
+              ((probe_http_status_code{job="jellyfin-http"} >= 100) <= 599)
+              == floor(probe_http_status_code{job="jellyfin-http"})
+            )
+          )
+          and on (job, instance, module) (
+            timestamp(probe_http_status_code{job="jellyfin-http"}) == on (job, instance, module) (
+              (timestamp(up{job="jellyfin-http",instance="http://192.168.188.13:8096/health",module="jellyfin_health"}) >= time() - 120)
+              and on (job, instance, module) (up{job="jellyfin-http"} == 1)
+            )
+          )
+
+      - alert: JellyfinUnavailable
+        expr: jellyfin:http_probe_result == 0
+        for: 15m
+        labels:
+          severity: warning
+          host: jellyfin-01
+          service: jellyfin-http
+        annotations:
+          summary: Jellyfin HTTP health check failed
+          description: The probe from cato to {{ $labels.instance }} has failed for 15 minutes.
+
+      - alert: JellyfinHTTPMetricsMissing
+        expr: |
+          absent(jellyfin:http_probe_result{job="jellyfin-http",instance="http://192.168.188.13:8096/health",module="jellyfin_health"})
+        for: 2m
+        labels:
+          severity: warning
+          host: jellyfin-01
+          service: jellyfin-http
+        annotations:
+          summary: Jellyfin HTTP probe telemetry unavailable
+          description: The Jellyfin probe has lacked a valid result from a recent successful scrape for 2 minutes. Check the jellyfin-http target and its up and probe_success metrics.
