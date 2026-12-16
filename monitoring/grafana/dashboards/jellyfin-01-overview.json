@@ -176,11 +176,20 @@
                           "text": "No HTTP response",
                           "color": "red",
                           "index": 1
+                        },
+                        "200": {
+                          "text": "200",
+                          "color": "green",
+                          "index": 2
                         }
                       }
                     }
                   ],
-                  "decimals": 0
+                  "decimals": 0,
+                  "color": {
+                    "mode": "fixed",
+                    "fixedColor": "red"
+                  }
                 },
                 "overrides": []
               }
