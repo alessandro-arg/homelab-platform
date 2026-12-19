@@ -807,16 +807,16 @@ Incident email groups by host and severity with a one-minute initial wait, 15-mi
 
 `FilesystemSpaceLow` fires above 85% for 15 minutes. `FilesystemSpaceCritical` fires above 95% for five minutes and suppresses warning notifications for the same `host`, `instance`, and `mountpoint` while critical is firing. An earlier warning may already have reached the operator. Query `homelab:filesystem_used_percent` to inspect the allowlist. It uses `100 * (1 - available / size)` and requires valid gauges from the same recent, successful scrape. An absent series means capacity is unknown.
 
-| Host | Scrape job | Instance | Mountpoint | Type |
-| --- | --- | --- | --- | --- |
-| `cato` | `node` | `node_exporter:9100` | `/` | `ext4` |
-| `cato` | `node` | `node_exporter:9100` | `/boot/firmware` | `vfat` |
-| `nas-01` | `nas-01-node` | `192.168.188.11:9100` | `/` | `ext4` |
-| `nas-01` | `nas-01-node` | `192.168.188.11:9100` | `/boot/efi` | `vfat` |
-| `nas-01` | `nas-01-node` | `192.168.188.11:9100` | `/srv/dev-disk-by-uuid-e26c44c4-02cf-452b-b463-1768317ed748` | `ext4` |
-| `pve-01` | `pve-01-node` | `192.168.188.10:9100` | `/` | `ext4` |
-| `pve-01` | `pve-01-node` | `192.168.188.10:9100` | `/boot/efi` | `vfat` |
-| `vm-docker-01` | `vm-docker-01-node` | `192.168.188.21:9100` | `/` | `ext4` |
+| Host           | Scrape job          | Instance              | Mountpoint                                                   | Type   |
+| -------------- | ------------------- | --------------------- | ------------------------------------------------------------ | ------ |
+| `cato`         | `node`              | `node_exporter:9100`  | `/`                                                          | `ext4` |
+| `cato`         | `node`              | `node_exporter:9100`  | `/boot/firmware`                                             | `vfat` |
+| `nas-01`       | `nas-01-node`       | `192.168.188.11:9100` | `/`                                                          | `ext4` |
+| `nas-01`       | `nas-01-node`       | `192.168.188.11:9100` | `/boot/efi`                                                  | `vfat` |
+| `nas-01`       | `nas-01-node`       | `192.168.188.11:9100` | `/srv/dev-disk-by-uuid-e26c44c4-02cf-452b-b463-1768317ed748` | `ext4` |
+| `pve-01`       | `pve-01-node`       | `192.168.188.10:9100` | `/`                                                          | `ext4` |
+| `pve-01`       | `pve-01-node`       | `192.168.188.10:9100` | `/boot/efi`                                                  | `vfat` |
+| `vm-docker-01` | `vm-docker-01-node` | `192.168.188.21:9100` | `/`                                                          | `ext4` |
 
 ### AdGuard DNS Alerts
 
@@ -825,6 +825,41 @@ Blackbox Exporter probes `dns-01` at `192.168.188.12:53` over IPv4 UDP every min
 `AdGuardExternalDNSResolutionFailed` and `AdGuardInternalDNSResolutionFailed` warn after three minutes of valid failed probes. `AdGuardDNSMetricsMissing` warns when monitoring has lacked a valid result for one or both probes for two minutes. In Prometheus, compare `up{job="adguard-dns"}`, `probe_success{job="adguard-dns"}`, and `adguard:dns_probe_result` by `module`. `up=1` confirms that the exporter returned metrics. A recorded result of `1` confirms the DNS check passed, `0` confirms it failed, and an absent result means the state is unknown.
 
 The two A record checks cover the path from cato over IPv4 UDP. IPv6, DNS over TCP, and other client paths are outside that coverage. AdGuard statistics collection is deferred while API authentication would travel over unencrypted HTTP. The probes cover the current monitoring need without a separate exporter to operate.
+
+### Secondary DNS (dns-02)
+
+A secondary AdGuard Home instance runs on cato as an independent Docker Compose project, providing a separate DNS failure domain from dns-01 on Proxmox.
+
+- Compose configuration: `deploy/dns-02/compose.yaml`
+- DNS endpoint: `192.168.188.170:53` (TCP and UDP)
+- Management endpoint: `127.0.0.1:3001`
+- Persistent data: `/opt/dns-02/conf` and `/opt/dns-02/work`
+
+The deployment uses a pinned AdGuard Home image and independent Quad9 container DNS resolvers. DHCP remains managed by the FRITZ!Box.
+
+#### Deployment
+
+The existing CI/CD workflow validates the Compose configuration and runs an isolated container smoke test before deploying to cato. The deployment script prepares persistent directories, starts the service and verifies web readiness. After initial configuration, it also verifies DNS resolution over TCP and UDP.
+
+The host directory `/opt/dns-02` must be provisioned with deployment-user ownership before the initial deployment.
+
+#### Management access
+
+Access the management interface through an authorized SSH tunnel:
+
+```bash
+ssh -N -L 3001:127.0.0.1:3001 user@192.168.188.170
+```
+
+Open `http://127.0.0.1:3001` locally.
+
+During initial setup, configure the internal web interface on port 3000 and DNS on port 53. Disable DHCP and configure upstream DNS independently of dns-01.
+
+#### Operational boundaries
+
+Persistent configuration, credentials and runtime data must not be committed to Git. Include the persistent directories in the protected cato backup and recovery procedure, and validate restoration before relying on DNS redundancy in production.
+
+Household DNS distribution must remain unchanged until both DNS instances and the intended failover mechanism have been validated. Running two DNS servers alone does not guarantee failover.
 
 ### Jellyfin HTTP and Backup Monitoring
 

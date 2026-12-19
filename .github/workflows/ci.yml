@@ -130,13 +130,22 @@ jobs:
           persist-credentials: false
 
       - name: Validate deployment script syntax
-        run: bash -n scripts/deploy.sh
+        run: |
+          bash -n scripts/deploy.sh
+          bash -n scripts/deploy-dns-02.sh
+          bash -n scripts/validate-dns-02.sh
 
       - name: Validate Docker Compose configuration
         run: docker compose config
 
       - name: Validate monitoring Compose configuration
         run: docker compose --profile monitoring config
+
+      - name: Validate secondary AdGuard Compose configuration
+        run: docker compose -f deploy/dns-02/compose.yaml config --quiet
+
+      - name: Validate secondary AdGuard smoke test
+        run: bash scripts/validate-dns-02.sh
 
       - name: Validate Blackbox Exporter configuration
         run: |

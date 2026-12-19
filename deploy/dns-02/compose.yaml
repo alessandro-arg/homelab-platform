@@ -1,0 +1,24 @@
+name: dns-02
+
+services:
+  adguard:
+    image: adguard/adguardhome:v1.0.2@sha256:bf07bd1fcdc47c4b5878897442d77ff8ed103de9cbe65c6b1d868829bf86d152
+    restart: unless-stopped
+    dns:
+      - 9.9.9.9
+      - 149.112.112.112
+    ports:
+      - "${DNS02_BIND_ADDRESS:-192.168.188.170}:${DNS02_DNS_PORT:-53}:53/tcp"
+      - "${DNS02_BIND_ADDRESS:-192.168.188.170}:${DNS02_DNS_PORT:-53}:53/udp"
+      - "127.0.0.1:${DNS02_ADMIN_PORT:-3001}:3000/tcp"
+    volumes:
+      - type: bind
+        source: ${DNS02_DATA_DIR:-/opt/dns-02}/conf
+        target: /opt/adguardhome/conf
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${DNS02_DATA_DIR:-/opt/dns-02}/work
+        target: /opt/adguardhome/work
+        bind:
+          create_host_path: false
