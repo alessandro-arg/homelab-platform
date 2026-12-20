@@ -260,7 +260,4 @@ curl --fail --silent --show-error \
     "http://${frontend_address}/api/applications" \
     >/dev/null
 
-echo "Deploying secondary DNS service..."
-bash scripts/deploy-dns-02.sh
-
-echo "Deployment completed successfully."
+echo "Application and monitoring deployment completed successfully."
