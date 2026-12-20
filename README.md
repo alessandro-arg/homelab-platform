@@ -862,7 +862,26 @@ During initial setup, configure the internal web interface on port 3000 and DNS 
 
 Persistent configuration, credentials and runtime data must not be committed to Git. Include the persistent directories in the protected cato backup and recovery procedure, and validate restoration before relying on DNS redundancy in production.
 
-Household DNS distribution must remain unchanged until both DNS instances and the intended failover mechanism have been validated. Running two DNS servers alone does not guarantee failover.
+Changes to household DNS distribution must be validated
+for both IPv4 and IPv6. Running two DNS servers alone
+does not guarantee failover.
+
+#### Failover validation
+
+On 2026-12-20, a controlled dns-01 service outage was
+simulated with an automatic recovery timer.
+
+- Direct DNS requests to dns-01 failed as expected.
+- The initial DNS request through the FRITZ!Box timed out.
+- A subsequent request after a 15-second wait succeeded.
+- The dns-02 query log confirmed DNS traffic from the
+  FRITZ!Box over IPv6.
+- After restoring dns-01, direct and FRITZ!Box DNS
+  resolution were verified successfully.
+
+Failover was successful under the tested conditions,
+but it was not instantaneous. The exact failover
+delay was not measured.
 
 ### Jellyfin HTTP and Backup Monitoring
 
