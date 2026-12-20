@@ -205,6 +205,9 @@ jobs:
 
   deployment:
     name: Deploy to cato
+    concurrency:
+      group: cato-production-deployment
+      cancel-in-progress: false
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs:
       - fast-tests
@@ -243,7 +246,7 @@ jobs:
           chmod 600 ~/.ssh/cato_deploy
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Deploy application
+      - name: Deploy application and monitoring
         env:
           CATO_TAILSCALE_IP: ${{ secrets.CATO_TAILSCALE_IP }}
           DEPLOY_SHA: ${{ github.sha }}
@@ -256,3 +259,17 @@ jobs:
             user@"$CATO_TAILSCALE_IP" \
             "bash -s -- '$DEPLOY_SHA'" \
             < scripts/deploy.sh
+
+      - name: Deploy secondary DNS
+        env:
+          CATO_TAILSCALE_IP: ${{ secrets.CATO_TAILSCALE_IP }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: |
+          ssh \
+            -i ~/.ssh/cato_deploy \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            user@"$CATO_TAILSCALE_IP" \
+            "bash -s -- '$DEPLOY_SHA'" \
+            < scripts/deploy-dns-02.sh

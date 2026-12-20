@@ -782,6 +782,8 @@ The deployment script refuses to continue when:
 
 The deployed frontend and backend therefore use the same application path that was validated before deployment.
 
+After the application and monitoring step succeeds, the same deployment job runs `scripts/deploy-dns-02.sh` as a separate step over SSH. It rechecks the clean `main` checkout and expected commit before deploying the independent DNS Compose project. Application and DNS outcomes are reported separately; a failure in either step fails the workflow. Deployment job concurrency prevents overlapping production deployments.
+
 Deployment-specific credentials and host bindings remain stored in the Raspberry Pi's untracked `.env` file.
 
 The PostgreSQL named volume is not removed during automated deployment, so application data is preserved across deployments.

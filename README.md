@@ -840,7 +840,9 @@ The deployment uses a pinned AdGuard Home image and independent Quad9 container 
 
 #### Deployment
 
-The existing CI/CD workflow validates the Compose configuration and runs an isolated dual-stack container smoke test before deploying to cato. The deployment script prepares persistent directories, starts the service and verifies web readiness. After initial configuration, it verifies DNS resolution over TCP and UDP using both IPv4 and IPv6.
+The existing CI/CD workflow validates the Compose configuration and runs an isolated dual-stack container smoke test before deploying to cato. Secondary DNS is deployed in a separate workflow step after the application and monitoring deployment succeeds. Both steps verify the expected commit, and production deployments are serialized. A DNS verification failure fails the workflow without changing the successful application step result.
+
+The secondary DNS deployment script prepares persistent directories, starts the service and verifies web readiness. After initial configuration, it verifies DNS resolution over TCP and UDP using both IPv4 and IPv6.
 
 The dedicated Docker bridge network supports both address families. Existing IPv4-only AdGuard networks are automatically recreated during deployment without removing persistent configuration or working data.
 

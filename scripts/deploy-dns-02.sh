@@ -2,7 +2,27 @@
 
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+expected_sha="${1:?Expected deployment commit SHA is required}"
+repo_dir="${DEPLOY_REPO_DIR:-/opt/homelab-platform}"
+
+cd "$repo_dir"
+
+echo "Checking secondary DNS deployment repository..."
+
+branch="$(git branch --show-current)"
+changes="$(git status --porcelain)"
+head_sha="$(git rev-parse HEAD)"
+remote_sha="$(git rev-parse origin/main)"
+
+if [[ "$branch" != "main" || -n "$changes" ]]; then
+    echo "Deployment repository must be on main with a clean working tree." >&2
+    exit 1
+fi
+
+if [[ "$head_sha" != "$expected_sha" || "$remote_sha" != "$expected_sha" ]]; then
+    echo "Deployment repository does not match the validated commit." >&2
+    exit 1
+fi
 
 data_dir=/opt/dns-02
 
