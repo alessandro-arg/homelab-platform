@@ -831,7 +831,8 @@ The two A record checks cover the path from cato over IPv4 UDP. IPv6, DNS over T
 A secondary AdGuard Home instance runs on cato as an independent Docker Compose project, providing a separate DNS failure domain from dns-01 on Proxmox.
 
 - Compose configuration: `deploy/dns-02/compose.yaml`
-- DNS endpoint: `192.168.188.170:53` (TCP and UDP)
+- DNSv4 endpoint: `192.168.188.170:53` (TCP and UDP)
+- DNSv6 endpoint: `[fd6f:8bc5:5ec:0:dea6:32ff:fe6a:c5dd]:53` (TCP and UDP)
 - Management endpoint: `127.0.0.1:3001`
 - Persistent data: `/opt/dns-02/conf` and `/opt/dns-02/work`
 
@@ -839,7 +840,9 @@ The deployment uses a pinned AdGuard Home image and independent Quad9 container 
 
 #### Deployment
 
-The existing CI/CD workflow validates the Compose configuration and runs an isolated container smoke test before deploying to cato. The deployment script prepares persistent directories, starts the service and verifies web readiness. After initial configuration, it also verifies DNS resolution over TCP and UDP.
+The existing CI/CD workflow validates the Compose configuration and runs an isolated dual-stack container smoke test before deploying to cato. The deployment script prepares persistent directories, starts the service and verifies web readiness. After initial configuration, it verifies DNS resolution over TCP and UDP using both IPv4 and IPv6.
+
+The dedicated Docker bridge network supports both address families. Existing IPv4-only AdGuard networks are automatically recreated during deployment without removing persistent configuration or working data.
 
 The host directory `/opt/dns-02` must be provisioned with deployment-user ownership before the initial deployment.
 

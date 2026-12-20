@@ -8,6 +8,7 @@ export DNS02_DATA_DIR="$(mktemp -d)"
 export DNS02_BIND_ADDRESS="127.0.0.1"
 export DNS02_DNS_PORT="1053"
 export DNS02_ADMIN_PORT="13001"
+export DNS02_BIND_ADDRESS_V6="::1"
 
 mkdir -m 0700 "$DNS02_DATA_DIR"/{conf,work}
 
@@ -53,10 +54,26 @@ echo "Starting isolated AdGuard instance..."
 compose config --quiet
 compose up -d
 
-echo "Checking DNS port bindings..."
+echo "Checking IPv4 and IPv6 DNS port bindings..."
 
-[[ "$(compose port --protocol tcp adguard 53)" == "127.0.0.1:1053" ]]
-[[ "$(compose port --protocol udp adguard 53)" == "127.0.0.1:1053" ]]
+container_id="$(compose ps -q adguard)"
+
+docker inspect "$container_id" \
+    --format '{{json .NetworkSettings.Ports}}' \
+    | jq -e '
+        . as $ports |
+        all(["53/tcp", "53/udp"][];
+            ($ports[.] | sort_by(.HostIp)) == [
+                {"HostIp": "127.0.0.1", "HostPort": "1053"},
+                {"HostIp": "::1", "HostPort": "1053"}
+            ]
+        )
+    '
+
+echo "Checking IPv6 network configuration..."
+
+[[ "$(docker network inspect "dns-02-smoke-$$"_default \
+    --format '{{.EnableIPv6}}')" == "true" ]]
 
 echo "Checking independent DNS configuration..."
 

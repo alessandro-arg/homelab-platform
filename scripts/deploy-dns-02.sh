@@ -6,7 +6,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 data_dir=/opt/dns-02
 
-unset DNS02_DATA_DIR DNS02_BIND_ADDRESS DNS02_DNS_PORT DNS02_ADMIN_PORT
+unset DNS02_DATA_DIR DNS02_BIND_ADDRESS DNS02_BIND_ADDRESS_V6
+unset DNS02_DNS_PORT DNS02_ADMIN_PORT
 
 compose() {
     docker compose \
@@ -28,6 +29,11 @@ done
 echo "Deploying secondary AdGuard..."
 
 compose config --quiet
+if docker network inspect dns-02_default \
+    --format '{{.EnableIPv6}}' 2>/dev/null | grep -qx false; then
+    echo "Migrating AdGuard network to dual-stack..."
+    compose down
+fi
 compose up -d
 
 echo "Waiting for AdGuard web interface..."
@@ -58,16 +64,22 @@ configured="$(compose exec -T adguard /bin/sh -ec '
 ' </dev/null)"
 
 if [[ "$configured" == "yes" ]]; then
-    echo "Verifying DNS resolution over UDP and TCP..."
+    echo "Verifying dual-stack DNS resolution over UDP and TCP..."
 
-    for protocol in +notcp +tcp; do
-        answer="$(dig @192.168.188.170 example.com A \
-            "$protocol" +time=3 +tries=1 +short)"
+    for server in \
+        192.168.188.170 \
+        fd6f:8bc5:5ec:0:dea6:32ff:fe6a:c5dd; do
 
-        if [[ -z "$answer" ]]; then
-            echo "DNS resolution failed: $protocol" >&2
-            exit 1
-        fi
+        for protocol in +notcp +tcp; do
+            if ! answer="$(dig @"$server" example.com A \
+                "$protocol" +time=3 +tries=1 +short)" \
+                || [[ -z "$answer" ]]; then
+                echo "DNS resolution failed: $server $protocol" >&2
+                exit 1
+            fi
+
+            echo "DNS verified: $server $protocol"
+        done
     done
 else
     echo "Initial AdGuard configuration is required."
