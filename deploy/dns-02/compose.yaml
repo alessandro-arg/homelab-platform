@@ -11,6 +11,8 @@ services:
       - "${DNS02_BIND_ADDRESS:-192.168.188.170}:${DNS02_DNS_PORT:-53}:53/tcp"
       - "${DNS02_BIND_ADDRESS:-192.168.188.170}:${DNS02_DNS_PORT:-53}:53/udp"
       - "127.0.0.1:${DNS02_ADMIN_PORT:-3001}:3000/tcp"
+      - "[${DNS02_BIND_ADDRESS_V6:-fd6f:8bc5:5ec:0:dea6:32ff:fe6a:c5dd}]:${DNS02_DNS_PORT:-53}:53/tcp"
+      - "[${DNS02_BIND_ADDRESS_V6:-fd6f:8bc5:5ec:0:dea6:32ff:fe6a:c5dd}]:${DNS02_DNS_PORT:-53}:53/udp"
     volumes:
       - type: bind
         source: ${DNS02_DATA_DIR:-/opt/dns-02}/conf
@@ -22,3 +24,7 @@ services:
         target: /opt/adguardhome/work
         bind:
           create_host_path: false
+
+networks:
+  default:
+    enable_ipv6: true
