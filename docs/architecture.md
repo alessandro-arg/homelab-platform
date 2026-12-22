@@ -670,6 +670,7 @@ Expected Raspberry Pi application bindings include:
 127.0.0.1:5432        PostgreSQL
 127.0.0.1:9090        Prometheus
 192.168.188.170:3000  Grafana LAN access
+127.0.0.1:13000       Grafana loopback target for Tailscale Serve
 ```
 
 From a trusted LAN client:
@@ -911,6 +912,7 @@ The [Prometheus configuration](../monitoring/prometheus/prometheus.yml) register
 Grafana is the monitoring interface exposed to the trusted local network.
 
 The Raspberry Pi deployment binds Grafana through the configured `GRAFANA_BIND_ADDRESS` on port `3000`.
+Compose also maps `127.0.0.1:13000` to Grafana port `3000`. Remote access requires a separate Tailscale Serve HTTPS listener on TCP `8443` and a grant for approved devices. The frontend keeps HTTPS port `443`.
 
 Grafana uses the persistent `grafana_data` Docker volume.
 
@@ -1068,6 +1070,7 @@ Loopback on cato:
 FastAPI     127.0.0.1:8000
 PostgreSQL  127.0.0.1:5432
 Prometheus  127.0.0.1:9090
+Grafana     127.0.0.1:13000
 
 Internal cato Docker monitoring network:
 node_exporter :9100

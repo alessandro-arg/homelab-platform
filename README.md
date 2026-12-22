@@ -756,6 +756,7 @@ The following interfaces are not exposed directly to the LAN:
 FastAPI      127.0.0.1:8000
 PostgreSQL   127.0.0.1:5432
 Prometheus   127.0.0.1:9090
+Grafana      127.0.0.1:13000 (Tailscale Serve target)
 Alertmanager 127.0.0.1:9093
 Blackbox Exporter cato Docker monitoring network only
 node_exporter cato Docker monitoring network only
